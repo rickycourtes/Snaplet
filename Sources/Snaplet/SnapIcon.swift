@@ -1,0 +1,58 @@
+import AppKit
+
+/// Draws a little "screen" with the filled area matching the real snap direction and size,
+/// so ⅓ looks like a third and ⅔ like two thirds (SF Symbols only offer halves).
+enum SnapIcon {
+    static let menuSize = NSSize(width: 18, height: 13)
+    static let hudSize = NSSize(width: 68, height: 48)
+
+    /// Commands that have a geometric shape; others fall back to their SF Symbol.
+    static func supports(_ cmd: Command) -> Bool { cmd.isSnap || cmd == .maximize || cmd == .center }
+
+    static func image(_ cmd: Command, size: Double, canvas: NSSize = menuSize) -> NSImage {
+        guard supports(cmd) else {
+            let img = NSImage(systemSymbolName: cmd.symbol, accessibilityDescription: cmd.title) ?? NSImage()
+            img.isTemplate = true
+            return img
+        }
+        let img = NSImage(size: canvas, flipped: true) { rect in
+            let s = rect.height / 13                     // scale relative to the menu-size design
+            // Stroke and padding grow slower than the canvas so large icons stay light and the fill reads clearly.
+            let lw = min(max(1.2, 1.4 * s), 2.5)
+            let outer = rect.insetBy(dx: lw / 2 + 0.5, dy: lw / 2 + 0.5)
+            let radius = min(2.6 * s, 7)
+
+            let frame = NSBezierPath(roundedRect: outer, xRadius: radius, yRadius: radius)
+            frame.lineWidth = lw
+            NSColor.black.setStroke()
+            frame.stroke()
+
+            let pad = lw / 2 + min(1.3 * s, 3)
+            let inner = outer.insetBy(dx: pad, dy: pad)
+            var fill = inner
+            switch cmd {
+            case .left:
+                fill.size.width = inner.width * size
+            case .right:
+                fill.size.width = inner.width * size
+                fill.origin.x = inner.maxX - fill.width
+            case .top:                                     // flipped: minY is the top
+                fill.size.height = inner.height * size
+            case .bottom:
+                fill.size.height = inner.height * size
+                fill.origin.y = inner.maxY - fill.height
+            case .center:
+                fill = inner.insetBy(dx: inner.width * 0.22, dy: inner.height * 0.2)
+            default:
+                break
+            }
+            NSColor.black.setFill()
+            let r = max(0.8, radius - pad)
+            NSBezierPath(roundedRect: fill, xRadius: r, yRadius: r).fill()
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "\(cmd.title) \(Settings.label(for: size))"
+        return img
+    }
+}

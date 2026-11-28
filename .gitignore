@@ -1,0 +1,5 @@
+.DS_Store
+.build/
+.swiftpm/
+Snaplet.app/
+*.xcodeproj/xcuserdata/
