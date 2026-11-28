@@ -45,3 +45,7 @@ This builds a release binary and puts an ad-hoc signed `Snaplet.app` next to the
 Snaplet moves windows through the Accessibility API, so on first launch macOS asks you to allow it in **System Settings → Privacy & Security → Accessibility**. Global shortcuts don't need any extra permission.
 
 After a rebuild the ad-hoc signature changes, so you may need to remove and re-add Snaplet in the Accessibility list.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
