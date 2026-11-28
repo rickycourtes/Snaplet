@@ -85,7 +85,8 @@ final class WindowManager {
         if let win = focusedWindow(), let frame = frame(of: win) {
             let screen = screen(containing: frame)
             var dir: Command?
-            if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap, approxEqual(frame, lastFrame) {
+            if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap,
+               approxEqual(frame, lastFrame) || isAnchored(frame, to: c, in: screen) {
                 dir = c
             } else {
                 dir = inferSnapDirection(frame, screen: screen)
@@ -108,7 +109,28 @@ final class WindowManager {
                 return dir
             }
         }
+        // Apps often nudge the frame (min sizes, character grids, title-bar snapping), so fall back
+        // to "which screen edge is the window pinned to, spanning the full other axis".
+        for dir in [Command.left, .right, .top, .bottom] where isAnchored(frame, to: dir, in: screen) {
+            return dir
+        }
         return nil
+    }
+
+    /// True when the window hugs the snap edge for `dir` and spans the full perpendicular axis,
+    /// without filling the whole screen (that's a maximize, not a snap).
+    private func isAnchored(_ f: CGRect, to dir: Command, in screen: NSScreen) -> Bool {
+        let full = rect(for: dir, in: screen, size: 1)
+        let tol: CGFloat = 24
+        let fullWidth = abs(f.minX - full.minX) < tol && abs(f.maxX - full.maxX) < tol
+        let fullHeight = abs(f.minY - full.minY) < tol && abs(f.maxY - full.maxY) < tol
+        switch dir {
+        case .left: return abs(f.minX - full.minX) < tol && fullHeight && !fullWidth
+        case .right: return abs(f.maxX - full.maxX) < tol && fullHeight && !fullWidth
+        case .top: return abs(f.minY - full.minY) < tol && fullWidth && !fullHeight
+        case .bottom: return abs(f.maxY - full.maxY) < tol && fullWidth && !fullHeight
+        default: return false
+        }
     }
 
     private func moveToNextDisplay(_ win: AXUIElement, frame: CGRect, from screen: NSScreen) {
@@ -252,9 +274,23 @@ final class WindowManager {
 
     private func apply(_ win: AXUIElement, _ r: CGRect, command: Command, screen: NSScreen, hud: String) {
         setFrame(win, r)
+        var actual = frame(of: win) ?? r
+        // If the app refused the size (e.g. a minimum width), keep it pinned to the snap edge
+        // instead of letting it hang off the screen.
+        var fixed = actual
+        switch command {
+        case .right where abs(actual.maxX - r.maxX) > 2: fixed.origin.x = r.maxX - actual.width
+        case .bottom where abs(actual.maxY - r.maxY) > 2: fixed.origin.y = r.maxY - actual.height
+        default: break
+        }
+        if fixed.origin != actual.origin {
+            var p = fixed.origin
+            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!)
+            actual = frame(of: win) ?? fixed
+        }
         lastWindow = win
         lastCommand = command
-        lastFrame = frame(of: win) ?? r
+        lastFrame = actual
         showHUD(hud, command: command, on: screen)
     }
 
