@@ -28,5 +28,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
+# Sign with a stable identity when available so macOS keeps Accessibility access across rebuilds;
+# an ad-hoc signature changes every build and makes you re-grant it.
+# To create one: a self-signed "Code Signing" certificate named "Snaplet Local Signing" in the login keychain.
+IDENTITY="${SNAPLET_SIGN_IDENTITY:-Snaplet Local Signing}"
+if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
+    codesign --force --sign "$IDENTITY" "$APP"
+else
+    echo "Signing identity \"$IDENTITY\" not found; using ad-hoc signature (Accessibility must be re-granted after each build)."
+    codesign --force --sign - "$APP"
+fi
 echo "Built $(pwd)/$APP"
