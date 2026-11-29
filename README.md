@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" width="96" height="96" alt="Snaplet icon">
+
 # Snaplet
 
 A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, thirds, quarters and more, across multiple displays.
@@ -27,12 +29,18 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 | Toggle Snap Size     | ⌃⌥Space  |
 | Move to Next Display | ⌃⌥⌘→     |
 
+## Download
+
+[Download Snaplet.zip](https://github.com/rickycourtes/Snaplet/releases/latest/download/Snaplet.zip) (macOS 13 or later), unzip it and move `Snaplet.app` to `/Applications`.
+
+Snaplet isn't notarized, so the first time you open it macOS blocks it. Open **System Settings → Privacy & Security** and click **Open Anyway**.
+
 ## Requirements
 
 - macOS 13 Ventura or later
 - Swift 5.9+ (Xcode 15 or the Command Line Tools)
 
-## Build
+## Build from source
 
 ```bash
 ./build.sh
