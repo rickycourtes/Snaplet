@@ -131,15 +131,14 @@ final class WindowManager {
                approxEqual(frame, lastFrame) || isAnchored(frame, to: c, in: screen) {
                 dir = c
             } else {
-                dir = inferSnapDirection(frame, screen: screen)
+                // Not snapped (e.g. resized by hand): snap toward whichever edge it's closest to.
+                dir = inferSnapDirection(frame, screen: screen) ?? nearestEdge(frame, in: screen)
             }
             if let dir {
                 apply(win, rect(for: dir, in: screen, size: newSize), command: dir, screen: screen,
                       hud: hudText(dir, newSize))
                 return
             }
-            // Window isn't snapped: just confirm the new size (drawn as a left snap at that size).
-            showHUD("Size \(Settings.label(for: newSize))", command: .left, on: screen)
         } else {
             showHUD("Size \(Settings.label(for: newSize))", command: .left, on: NSScreen.main)
         }
@@ -157,6 +156,16 @@ final class WindowManager {
             return dir
         }
         return nil
+    }
+
+    /// The screen edge the window is closest to; ties go to left/right, matching the default snaps.
+    private func nearestEdge(_ f: CGRect, in screen: NSScreen) -> Command {
+        let a = usableNoGap(screen)
+        let gaps: [(Command, CGFloat)] = [
+            (.left, f.minX - a.minX), (.right, a.maxX - f.maxX),
+            (.top, f.minY - a.minY), (.bottom, a.maxY - f.maxY),
+        ]
+        return gaps.min { $0.1 < $1.1 }!.0
     }
 
     /// True when the window hugs the snap edge for `dir` and spans the full perpendicular axis,
