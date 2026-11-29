@@ -61,17 +61,22 @@ final class WindowManager {
                 return
             }
         }
+        let area = usable(screen)
+        if approxEqual(frame, area) { update(.maximize, nil); return }
         // Nudged frames: take the anchored edge and the nearest enabled size.
-        guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else { return }
-        let area = usableNoGap(screen)
-        let ratio = (dir == .left || dir == .right) ? frame.width / area.width : frame.height / area.height
+        guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else {
+            if abs(frame.midX - area.midX) < 8 && abs(frame.midY - area.midY) < 8 { update(.center, nil) }
+            return
+        }
+        let full = usableNoGap(screen)
+        let ratio = (dir == .left || dir == .right) ? frame.width / full.width : frame.height / full.height
         guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }) else { return }
         update(dir, size)
     }
 
-    private func update(_ dir: Command, _ size: Double) {
+    private func update(_ dir: Command, _ size: Double?) {
         if settings.lastDirection != dir { settings.lastDirection = dir }
-        if abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
+        if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
     }
 
     // MARK: Snapping
@@ -318,7 +323,7 @@ final class WindowManager {
         lastWindow = win
         lastCommand = command
         lastFrame = actual
-        if command.isSnap, settings.lastDirection != command { settings.lastDirection = command }
+        if SnapIcon.supports(command), settings.lastDirection != command { settings.lastDirection = command }
         showHUD(hud, command: command, on: screen)
     }
 
