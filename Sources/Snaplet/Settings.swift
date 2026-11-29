@@ -184,7 +184,7 @@ final class Settings: ObservableObject {
         } else {
             hotkeys = Hotkey.defaults
         }
-        enabledSizes = (d.array(forKey: "enabledSizes") as? [Double]) ?? [1.0 / 2.0, 2.0 / 3.0, 1.0 / 3.0]
+        enabledSizes = (d.array(forKey: "enabledSizes") as? [Double]) ?? [1.0 / 2.0, 2.0 / 3.0, 1.0 / 3.0, 1.0]
         currentSize = d.object(forKey: "currentSize") as? Double ?? 0.5
         gap = d.object(forKey: "gap") as? Double ?? 0
         showHUD = d.object(forKey: "showHUD") as? Bool ?? true
