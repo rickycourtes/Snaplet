@@ -1,6 +1,4 @@
-<img src="assets/icon.svg" width="96" height="96" alt="Snaplet icon">
-
-# Snaplet
+# <img src="assets/icon.svg" width="48" height="48" alt="" align="absmiddle"> Snaplet
 
 A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, thirds, quarters and more, across multiple displays.
 
