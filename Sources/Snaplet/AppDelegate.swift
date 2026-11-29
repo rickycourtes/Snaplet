@@ -9,10 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // Menu bar icon shows the current snap size at a glance.
-        Settings.shared.$currentSize
-            .sink { [weak self] size in
-                self?.statusItem.button?.image = SnapIcon.image(.left, size: size)
+        // Menu bar icon mirrors the last snap: its direction at the current size.
+        Settings.shared.$currentSize.combineLatest(Settings.shared.$lastDirection)
+            .sink { [weak self] size, dir in
+                self?.statusItem.button?.image = SnapIcon.image(dir, size: size)
                 self?.statusItem.button?.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
             }
             .store(in: &cancellables)
@@ -26,6 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .store(in: &cancellables)
 
         if !AXIsProcessTrusted() { Permissions.promptForAccessibility() }
+
+        // Keep the icon in step with the real layout: at launch and whenever another app comes forward.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WindowManager.shared.syncFromFocusedWindow() }
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .delay(for: .milliseconds(150), scheduler: RunLoop.main)
+            .sink { _ in WindowManager.shared.syncFromFocusedWindow() }
+            .store(in: &cancellables)
     }
 
     // Rebuilt every time it opens so shortcuts, size and permission state are always current.

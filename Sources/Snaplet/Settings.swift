@@ -171,6 +171,8 @@ final class Settings: ObservableObject {
     @Published var hotkeys: [Command: Hotkey] { didSet { saveHotkeys() } }
     @Published var enabledSizes: [Double] { didSet { d.set(enabledSizes, forKey: "enabledSizes"); fixCurrentSize() } }
     @Published var currentSize: Double { didSet { d.set(currentSize, forKey: "currentSize") } }
+    /// Direction of the most recent snap, so the menu bar icon matches the window it just placed.
+    @Published var lastDirection: Command { didSet { d.set(lastDirection.rawValue, forKey: "lastDirection") } }
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }
@@ -186,6 +188,7 @@ final class Settings: ObservableObject {
         }
         enabledSizes = (d.array(forKey: "enabledSizes") as? [Double]) ?? [1.0 / 2.0, 2.0 / 3.0, 1.0 / 3.0, 1.0]
         currentSize = d.object(forKey: "currentSize") as? Double ?? 0.5
+        lastDirection = Command(rawValue: d.string(forKey: "lastDirection") ?? "").flatMap { $0.isSnap ? $0 : nil } ?? .left
         gap = d.object(forKey: "gap") as? Double ?? 0
         showHUD = d.object(forKey: "showHUD") as? Bool ?? true
         repeatBehavior = RepeatBehavior(rawValue: d.string(forKey: "repeatBehavior") ?? "") ?? .moveToDisplay

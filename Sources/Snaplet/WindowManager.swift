@@ -47,6 +47,33 @@ final class WindowManager {
         }
     }
 
+    /// Match the menu bar icon (and current size) to how the focused window is actually snapped,
+    /// so it's right at launch and after switching apps, not only after the next shortcut.
+    func syncFromFocusedWindow() {
+        guard AXIsProcessTrusted(),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let win = focusedWindow(), let frame = frame(of: win) else { return }
+        let screen = screen(containing: frame)
+        // Exact match against any enabled size first.
+        for dir in [Command.left, .right, .top, .bottom] {
+            for size in settings.enabledSizes where approxEqual(frame, rect(for: dir, in: screen, size: size)) {
+                update(dir, size)
+                return
+            }
+        }
+        // Nudged frames: take the anchored edge and the nearest enabled size.
+        guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else { return }
+        let area = usableNoGap(screen)
+        let ratio = (dir == .left || dir == .right) ? frame.width / area.width : frame.height / area.height
+        guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }) else { return }
+        update(dir, size)
+    }
+
+    private func update(_ dir: Command, _ size: Double) {
+        if settings.lastDirection != dir { settings.lastDirection = dir }
+        if abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
+    }
+
     // MARK: Snapping
 
     private func snap(_ win: AXUIElement, frame: CGRect, screen: NSScreen, direction: Command) {
@@ -291,6 +318,7 @@ final class WindowManager {
         lastWindow = win
         lastCommand = command
         lastFrame = actual
+        if command.isSnap, settings.lastDirection != command { settings.lastDirection = command }
         showHUD(hud, command: command, on: screen)
     }
 
