@@ -15,20 +15,7 @@ enum SnapIcon {
             img.isTemplate = true
             return img
         }
-        let img = NSImage(size: canvas, flipped: true) { rect in
-            let s = rect.height / 13                     // scale relative to the menu-size design
-            // Stroke and padding grow slower than the canvas so large icons stay light and the fill reads clearly.
-            let lw = min(max(1.2, 1.4 * s), 2.5)
-            let outer = rect.insetBy(dx: lw / 2 + 0.5, dy: lw / 2 + 0.5)
-            let radius = min(2.6 * s, 7)
-
-            let frame = NSBezierPath(roundedRect: outer, xRadius: radius, yRadius: radius)
-            frame.lineWidth = lw
-            NSColor.black.setStroke()
-            frame.stroke()
-
-            let pad = lw / 2 + min(1.3 * s, 3)
-            let inner = outer.insetBy(dx: pad, dy: pad)
+        let img = render(canvas: canvas) { inner in
             var fill = inner
             switch cmd {
             case .left:
@@ -46,13 +33,47 @@ enum SnapIcon {
             default:
                 break
             }
+            return fill
+        }
+        img.accessibilityDescription = "\(cmd.title) \(Settings.label(for: size))"
+        return img
+    }
+
+    /// A window that isn't in any layout, drawn at its real position and size (`frame` is 0…1 of the screen, y down).
+    static func image(frame: CGRect, canvas: NSSize = menuSize) -> NSImage {
+        let img = render(canvas: canvas) { inner in
+            var r = CGRect(x: inner.minX + frame.minX * inner.width, y: inner.minY + frame.minY * inner.height,
+                           width: frame.width * inner.width, height: frame.height * inner.height)
+            // Keep tiny windows visible.
+            r.size.width = max(r.width, 2); r.size.height = max(r.height, 2)
+            return r
+        }
+        img.accessibilityDescription = "Window"
+        return img
+    }
+
+    private static func render(canvas: NSSize, fill makeFill: @escaping (NSRect) -> NSRect) -> NSImage {
+        let img = NSImage(size: canvas, flipped: true) { rect in
+            let s = rect.height / 13                     // scale relative to the menu-size design
+            // Stroke and padding grow slower than the canvas so large icons stay light and the fill reads clearly.
+            let lw = min(max(1.2, 1.4 * s), 2.5)
+            let outer = rect.insetBy(dx: lw / 2 + 0.5, dy: lw / 2 + 0.5)
+            let radius = min(2.6 * s, 7)
+
+            let frame = NSBezierPath(roundedRect: outer, xRadius: radius, yRadius: radius)
+            frame.lineWidth = lw
+            NSColor.black.setStroke()
+            frame.stroke()
+
+            let pad = lw / 2 + min(1.3 * s, 3)
+            let inner = outer.insetBy(dx: pad, dy: pad)
+            let fill = makeFill(inner)
             NSColor.black.setFill()
             let r = max(0.8, radius - pad)
             NSBezierPath(roundedRect: fill, xRadius: r, yRadius: r).fill()
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = "\(cmd.title) \(Settings.label(for: size))"
         return img
     }
 }

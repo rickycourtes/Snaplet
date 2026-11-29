@@ -9,11 +9,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // Menu bar icon mirrors the last snap: its direction at the current size.
-        Settings.shared.$currentSize.combineLatest(Settings.shared.$lastDirection)
-            .sink { [weak self] size, dir in
-                self?.statusItem.button?.image = SnapIcon.image(dir, size: size)
-                self?.statusItem.button?.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
+        // Menu bar icon mirrors the real layout: the last snap at the current size, or the window's
+        // actual frame when it isn't in any layout.
+        let st = Settings.shared
+        st.$currentSize.combineLatest(st.$lastDirection, st.$freeformFrame)
+            .sink { [weak self] size, dir, free in
+                guard let button = self?.statusItem.button else { return }
+                if let free {
+                    button.image = SnapIcon.image(frame: free)
+                    button.toolTip = "Snaplet — window not snapped"
+                } else {
+                    button.image = SnapIcon.image(dir, size: size)
+                    button.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
+                }
             }
             .store(in: &cancellables)
         let menu = NSMenu()
@@ -27,12 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if !AXIsProcessTrusted() { Permissions.promptForAccessibility() }
 
-        // Keep the icon in step with the real layout: at launch and whenever another app comes forward.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WindowManager.shared.syncFromFocusedWindow() }
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
-            .delay(for: .milliseconds(150), scheduler: RunLoop.main)
-            .sink { _ in WindowManager.shared.syncFromFocusedWindow() }
-            .store(in: &cancellables)
+        // Keep the icon in step with the real layout: at launch, on app/window switches and manual resizes.
+        LayoutWatcher.shared.start()
     }
 
     // Rebuilt every time it opens so shortcuts, size and permission state are always current.

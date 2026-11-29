@@ -24,7 +24,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 | Snap Bottom          | ⌃⌥↓      |
 | Maximize             | ⌃⌥↩      |
 | Center               | ⌃⌥C      |
-| Toggle Snap Size     | ⌥⌘Space  |
+| Toggle Snap Size     | ⌃⌥Space  |
 | Move to Next Display | ⌃⌥⌘→     |
 
 ## Requirements

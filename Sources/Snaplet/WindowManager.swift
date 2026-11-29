@@ -61,11 +61,11 @@ final class WindowManager {
                 return
             }
         }
-        let area = usable(screen)
-        if approxEqual(frame, area) { update(.maximize, nil); return }
+        if approxEqual(frame, usable(screen)) { update(.maximize, nil); return }
         // Nudged frames: take the anchored edge and the nearest enabled size.
         guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else {
-            if abs(frame.midX - area.midX) < 8 && abs(frame.midY - area.midY) < 8 { update(.center, nil) }
+            // Not in any layout (dragged, resized, centered): draw the window where it really is.
+            setFreeform(frame, on: screen)
             return
         }
         let full = usableNoGap(screen)
@@ -75,8 +75,18 @@ final class WindowManager {
     }
 
     private func update(_ dir: Command, _ size: Double?) {
+        if settings.freeformFrame != nil { settings.freeformFrame = nil }
         if settings.lastDirection != dir { settings.lastDirection = dir }
         if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
+    }
+
+    private func setFreeform(_ frame: CGRect, on screen: NSScreen) {
+        let a = usableNoGap(screen)
+        let r = CGRect(x: (frame.minX - a.minX) / a.width, y: (frame.minY - a.minY) / a.height,
+                       width: frame.width / a.width, height: frame.height / a.height)
+            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard !r.isNull, settings.freeformFrame.map({ !approxEqual($0, r, tol: 0.005) }) ?? true else { return }
+        settings.freeformFrame = r
     }
 
     // MARK: Snapping
@@ -323,7 +333,11 @@ final class WindowManager {
         lastWindow = win
         lastCommand = command
         lastFrame = actual
-        if SnapIcon.supports(command), settings.lastDirection != command { settings.lastDirection = command }
+        if command.isSnap || command == .maximize {
+            update(command, nil)
+        } else {
+            setFreeform(actual, on: screen)   // centered / moved windows keep their own size
+        }
         showHUD(hud, command: command, on: screen)
     }
 

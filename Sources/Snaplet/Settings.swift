@@ -121,7 +121,7 @@ struct Hotkey: Codable, Equatable {
         .bottom: Hotkey(keyCode: 125, modifiers: ctrlOpt, keyLabel: "↓"),
         .maximize: Hotkey(keyCode: 36, modifiers: ctrlOpt, keyLabel: "↩"),
         .center: Hotkey(keyCode: 8, modifiers: ctrlOpt, keyLabel: "C"),
-        .cycleSize: Hotkey(keyCode: 49, modifiers: UInt32(optionKey | cmdKey), keyLabel: "Space"),
+        .cycleSize: Hotkey(keyCode: 49, modifiers: ctrlOpt, keyLabel: "Space"),
         .nextDisplay: Hotkey(keyCode: 124, modifiers: ctrlOpt | UInt32(cmdKey), keyLabel: "→"),
     ]
 }
@@ -173,6 +173,8 @@ final class Settings: ObservableObject {
     @Published var currentSize: Double { didSet { d.set(currentSize, forKey: "currentSize") } }
     /// Most recent layout (snap direction, center or maximize), so the menu bar icon matches the window it just placed.
     @Published var lastDirection: Command { didSet { d.set(lastDirection.rawValue, forKey: "lastDirection") } }
+    /// Set while the focused window isn't in any layout: its frame as a fraction of the screen (0…1, y down).
+    @Published var freeformFrame: CGRect?
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }
