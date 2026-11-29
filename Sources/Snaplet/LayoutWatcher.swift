@@ -9,6 +9,13 @@ final class LayoutWatcher {
     private var observer: AXObserver?
     private var observedApp: AXUIElement?
     private var pending: DispatchWorkItem?
+    private var watchedWindow: AXUIElement?
+
+    /// Window-level events: the app element doesn't report a window closing or minimizing.
+    private static let windowNotifications = [
+        kAXUIElementDestroyedNotification,
+        kAXWindowMiniaturizedNotification,
+    ]
 
     private static let notifications = [
         kAXFocusedWindowChangedNotification,
@@ -45,8 +52,25 @@ final class LayoutWatcher {
         observedApp = element
     }
 
+    /// Follow the focused window so closing or minimizing it updates the icon.
+    func watchWindow(_ win: AXUIElement?) {
+        guard let obs = observer else { watchedWindow = nil; return }
+        if let old = watchedWindow, let win, CFEqual(old, win) { return }
+        if let old = watchedWindow {
+            for n in Self.windowNotifications { AXObserverRemoveNotification(obs, old, n as CFString) }
+        }
+        watchedWindow = win
+        if let win {
+            for n in Self.windowNotifications { AXObserverAddNotification(obs, win, n as CFString, nil) }
+        }
+    }
+
     private func detach() {
         guard let obs = observer else { return }
+        if let win = watchedWindow {
+            for n in Self.windowNotifications { AXObserverRemoveNotification(obs, win, n as CFString) }
+            watchedWindow = nil
+        }
         if let el = observedApp {
             for n in Self.notifications { AXObserverRemoveNotification(obs, el, n as CFString) }
         }

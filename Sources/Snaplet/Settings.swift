@@ -175,6 +175,8 @@ final class Settings: ObservableObject {
     @Published var lastDirection: Command { didSet { d.set(lastDirection.rawValue, forKey: "lastDirection") } }
     /// Set while the focused window isn't in any layout: its frame as a fraction of the screen (0…1, y down).
     @Published var freeformFrame: CGRect?
+    /// Set while the frontmost app has no window to snap, so the icon doesn't show a closed window's layout.
+    @Published var noWindow = false
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }

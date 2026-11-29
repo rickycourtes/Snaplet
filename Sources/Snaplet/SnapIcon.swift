@@ -52,6 +52,13 @@ enum SnapIcon {
         return img
     }
 
+    /// An empty screen, for when there's no window to show.
+    static func emptyImage(canvas: NSSize = menuSize) -> NSImage {
+        let img = render(canvas: canvas) { _ in .zero }
+        img.accessibilityDescription = "No window"
+        return img
+    }
+
     private static func render(canvas: NSSize, fill makeFill: @escaping (NSRect) -> NSRect) -> NSImage {
         let img = NSImage(size: canvas, flipped: true) { rect in
             let s = rect.height / 13                     // scale relative to the menu-size design

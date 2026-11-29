@@ -12,10 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Menu bar icon mirrors the real layout: the last snap at the current size, or the window's
         // actual frame when it isn't in any layout.
         let st = Settings.shared
-        st.$currentSize.combineLatest(st.$lastDirection, st.$freeformFrame)
-            .sink { [weak self] size, dir, free in
+        st.$currentSize.combineLatest(st.$lastDirection, st.$freeformFrame, st.$noWindow)
+            .sink { [weak self] size, dir, free, noWindow in
                 guard let button = self?.statusItem.button else { return }
-                if let free {
+                if noWindow {
+                    button.image = SnapIcon.emptyImage()
+                    button.toolTip = "Snaplet — no window"
+                } else if let free {
                     button.image = SnapIcon.image(frame: free)
                     button.toolTip = "Snaplet — window not snapped"
                 } else {

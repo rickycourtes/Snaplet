@@ -54,7 +54,15 @@ final class WindowManager {
     func syncFromFocusedWindow() {
         guard AXIsProcessTrusted(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let win = focusedWindow(), let frame = frame(of: win) else { return }
+              NSWorkspace.shared.frontmostApplication != nil else { return }
+        // No window left (last one closed, app quit, only the desktop): show an empty screen.
+        guard let win = focusedWindow(), let frame = frame(of: win) else {
+            LayoutWatcher.shared.watchWindow(nil)
+            if !settings.noWindow { settings.noWindow = true }
+            return
+        }
+        LayoutWatcher.shared.watchWindow(win)
+        if settings.noWindow { settings.noWindow = false }
         // Still exactly where we last put it: keep the size we chose, even if the app refused it
         // (fixed-width windows), or the size cycle would get reset after every toggle.
         if sameWindow(win, lastWindow), approxEqual(frame, lastFrame), let c = lastCommand, c.isSnap || c == .maximize {
@@ -62,14 +70,16 @@ final class WindowManager {
             return
         }
         let screen = screen(containing: frame)
-        // Exact match against any enabled size first.
+        // A window filling the screen is maximized, not "Left at Full": checking this first keeps the
+        // snap size where it was, so the menu doesn't flip every direction to Full.
+        if approxEqual(frame, usable(screen)) { update(.maximize, nil); return }
+        // Exact match against any enabled size.
         for dir in [Command.left, .right, .top, .bottom] {
             for size in settings.enabledSizes where approxEqual(frame, rect(for: dir, in: screen, size: size)) {
                 update(dir, size)
                 return
             }
         }
-        if approxEqual(frame, usable(screen)) { update(.maximize, nil); return }
         // Nudged frames: take the anchored edge and the nearest enabled size.
         guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else {
             // Not in any layout (dragged, resized, centered): draw the window where it really is.
@@ -77,6 +87,8 @@ final class WindowManager {
             return
         }
         let full = usableNoGap(screen)
+        // Covers the whole screen (native full screen, or maximized give or take a few points).
+        if frame.width >= full.width * 0.97, frame.height >= full.height * 0.97 { update(.maximize, nil); return }
         let ratio = (dir == .left || dir == .right) ? frame.width / full.width : frame.height / full.height
         guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }) else { return }
         update(dir, size)
@@ -86,6 +98,12 @@ final class WindowManager {
         if settings.freeformFrame != nil { settings.freeformFrame = nil }
         if settings.lastDirection != dir { settings.lastDirection = dir }
         if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
+        // A maximized window with the snap size on Full would make every snap a no-op that looks like
+        // maximize; fall back to a real split so the menu shows halves (or whatever is enabled).
+        if dir == .maximize, settings.currentSize > 0.999,
+           let split = settings.enabledSizes.first(where: { $0 < 0.999 }) {
+            settings.currentSize = split
+        }
     }
 
     /// `frame` as a fraction of the screen's usable area (0…1, y down), for drawing it in an icon.
