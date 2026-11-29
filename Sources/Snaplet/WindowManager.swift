@@ -13,6 +13,8 @@ final class WindowManager {
     private var lastWindow: AXUIElement?
     private var lastCommand: Command?
     private var lastFrame: CGRect = .zero
+    /// The app refused the last snap's size (fixed-width windows like System Settings).
+    private var lastLimited = false
 
     // MARK: Entry point
 
@@ -53,6 +55,12 @@ final class WindowManager {
         guard AXIsProcessTrusted(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               let win = focusedWindow(), let frame = frame(of: win) else { return }
+        // Still exactly where we last put it: keep the size we chose, even if the app refused it
+        // (fixed-width windows), or the size cycle would get reset after every toggle.
+        if sameWindow(win, lastWindow), approxEqual(frame, lastFrame), let c = lastCommand, c.isSnap || c == .maximize {
+            if lastLimited { setFreeform(frame, on: screen(containing: frame)) } else { update(c, nil) }
+            return
+        }
         let screen = screen(containing: frame)
         // Exact match against any enabled size first.
         for dir in [Command.left, .right, .top, .bottom] {
@@ -80,12 +88,18 @@ final class WindowManager {
         if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
     }
 
-    private func setFreeform(_ frame: CGRect, on screen: NSScreen) {
+    /// `frame` as a fraction of the screen's usable area (0…1, y down), for drawing it in an icon.
+    private func normalized(_ frame: CGRect, on screen: NSScreen) -> CGRect? {
         let a = usableNoGap(screen)
         let r = CGRect(x: (frame.minX - a.minX) / a.width, y: (frame.minY - a.minY) / a.height,
                        width: frame.width / a.width, height: frame.height / a.height)
             .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-        guard !r.isNull, settings.freeformFrame.map({ !approxEqual($0, r, tol: 0.005) }) ?? true else { return }
+        return r.isNull ? nil : r
+    }
+
+    private func setFreeform(_ frame: CGRect, on screen: NSScreen) {
+        guard let r = normalized(frame, on: screen),
+              settings.freeformFrame.map({ !approxEqual($0, r, tol: 0.005) }) ?? true else { return }
         settings.freeformFrame = r
     }
 
@@ -114,15 +128,19 @@ final class WindowManager {
             // No display that way: fall back to cycling the size.
             fallthrough
         case .cycleSize:
+            let oldSize = settings.currentSize
             let newSize = settings.advanceSize()
-            apply(win, rect(for: direction, in: screen, size: newSize), command: direction,
-                  screen: screen, hud: hudText(direction, newSize))
+            if apply(win, rect(for: direction, in: screen, size: newSize), command: direction,
+                     screen: screen, hud: hudText(direction, newSize)) {
+                settings.currentSize = oldSize   // nothing changed: don't move the size on
+            }
         case .nothing:
             break
         }
     }
 
     private func cycleSize() {
+        let oldSize = settings.currentSize
         let newSize = settings.advanceSize()
         if let win = focusedWindow(), let frame = frame(of: win) {
             let screen = screen(containing: frame)
@@ -135,8 +153,12 @@ final class WindowManager {
                 dir = inferSnapDirection(frame, screen: screen) ?? nearestEdge(frame, in: screen)
             }
             if let dir {
-                apply(win, rect(for: dir, in: screen, size: newSize), command: dir, screen: screen,
-                      hud: hudText(dir, newSize))
+                // A window that can't change size along this axis: keep the size where it was, so the
+                // toggle doesn't silently advance and the next window still gets the size you picked.
+                if apply(win, rect(for: dir, in: screen, size: newSize), command: dir, screen: screen,
+                         hud: hudText(dir, newSize)) {
+                    settings.currentSize = oldSize
+                }
                 return
             }
         } else {
@@ -278,14 +300,15 @@ final class WindowManager {
     private func focusedWindow() -> AXUIElement? {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
-        var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &value) == .success,
-           let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() {
-            return (v as! AXUIElement)
-        }
-        if AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &value) == .success,
-           let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() {
-            return (v as! AXUIElement)
+        // Finder reports its desktop as the focused window when no Finder window is in front;
+        // only take real windows so we don't try to snap the desktop.
+        for attr in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            var value: CFTypeRef?, role: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(axApp, attr as CFString, &value) == .success,
+                  let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() else { continue }
+            let win = v as! AXUIElement
+            AXUIElementCopyAttributeValue(win, kAXRoleAttribute as CFString, &role)
+            if (role as? String) == kAXWindowRole as String { return win }
         }
         return nil
     }
@@ -301,7 +324,7 @@ final class WindowManager {
         return CGRect(origin: p, size: s)
     }
 
-    private func setFrame(_ win: AXUIElement, _ r: CGRect) {
+    private func setFrame(_ win: AXUIElement, _ r: CGRect, command: Command) {
         // Some apps animate every AX change when "enhanced user interface" is on; turn it off briefly.
         var pid: pid_t = 0
         AXUIElementGetPid(win, &pid)
@@ -312,42 +335,83 @@ final class WindowManager {
         let restore = (wasEnhanced as? Bool) == true
         if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanFalse) }
 
-        var pos = r.origin, size = r.size
-        let posVal = AXValueCreate(.cgPoint, &pos)!
+        var size = r.size
         let sizeVal = AXValueCreate(.cgSize, &size)!
         // size → position → size: handles moving between displays of different sizes.
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
-        AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal)
+        // Apps with a fixed or minimum size refuse part of it: position using the size they accepted,
+        // so right/bottom snaps stay on their edge instead of jumping across and back.
+        var pos = anchoredOrigin(r, size: frame(of: win)?.size ?? r.size, command: command)
+        AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &pos)!)
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
 
         if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) }
     }
 
-    private func apply(_ win: AXUIElement, _ r: CGRect, command: Command, screen: NSScreen, hud: String) {
-        setFrame(win, r)
-        var actual = frame(of: win) ?? r
-        // If the app refused the size (e.g. a minimum width), keep it pinned to the snap edge
-        // instead of letting it hang off the screen.
-        var fixed = actual
+    private func anchoredOrigin(_ r: CGRect, size: CGSize, command: Command) -> CGPoint {
         switch command {
-        case .right where abs(actual.maxX - r.maxX) > 2: fixed.origin.x = r.maxX - actual.width
-        case .bottom where abs(actual.maxY - r.maxY) > 2: fixed.origin.y = r.maxY - actual.height
-        default: break
+        case .right: return CGPoint(x: r.maxX - size.width, y: r.minY)
+        case .bottom: return CGPoint(x: r.minX, y: r.maxY - size.height)
+        default: return r.origin
         }
-        if fixed.origin != actual.origin {
-            var p = fixed.origin
+    }
+
+    /// Returns true when the app kept the window's size unchanged along the snap axis (nothing visibly resized).
+    @discardableResult
+    private func apply(_ win: AXUIElement, _ r: CGRect, command: Command, screen: NSScreen, hud: String) -> Bool {
+        let before = frame(of: win)
+        setFrame(win, r, command: command)
+        var actual = frame(of: win) ?? r
+        // If the final size still differs (the last size set can change it), re-pin to the snap edge.
+        let fixed = anchoredOrigin(r, size: actual.size, command: command)
+        if (command == .right || command == .bottom),
+           abs(fixed.x - actual.minX) > 2 || abs(fixed.y - actual.minY) > 2 {
+            var p = fixed
             AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!)
-            actual = frame(of: win) ?? fixed
+            actual = frame(of: win) ?? CGRect(origin: fixed, size: actual.size)
         }
         lastWindow = win
         lastCommand = command
         lastFrame = actual
+
+        // The app refused the size (fixed or minimum width/height): show where the window really is
+        // instead of a size it didn't take, so the icon and HUD don't claim something that didn't happen.
+        let limit = sizeLimit(target: r, actual: actual, command: command)
+        lastLimited = limit != nil
+        if let limit {
+            setFreeform(actual, on: screen)
+            let name = directionName(command)
+            let image = normalized(actual, on: screen).map { SnapIcon.image(frame: $0, canvas: SnapIcon.hudSize) }
+            showHUD("\(name) · fixed \(limit)", image: image ?? SnapIcon.image(command, size: settings.currentSize,
+                                                                                    canvas: SnapIcon.hudSize), on: screen)
+            guard let before else { return false }
+            switch limit {
+            case "width": return abs(before.width - actual.width) < 2
+            case "height": return abs(before.height - actual.height) < 2
+            default: return abs(before.width - actual.width) < 2 && abs(before.height - actual.height) < 2
+            }
+        }
+
         if command.isSnap || command == .maximize {
             update(command, nil)
         } else {
             setFreeform(actual, on: screen)   // centered / moved windows keep their own size
         }
         showHUD(hud, command: command, on: screen)
+        return false
+    }
+
+    /// "width", "height" or "size" when the app didn't take the snap's size along the axis that matters.
+    /// The tolerance allows for apps that round to a grid (terminals) without calling that a refusal.
+    private func sizeLimit(target r: CGRect, actual a: CGRect, command: Command) -> String? {
+        let w = abs(a.width - r.width) > max(8, r.width * 0.02)
+        let h = abs(a.height - r.height) > max(8, r.height * 0.02)
+        switch command {
+        case .left, .right: return w ? "width" : nil
+        case .top, .bottom: return h ? "height" : nil
+        case .maximize: return w && h ? "size" : w ? "width" : h ? "height" : nil
+        default: return nil
+        }
     }
 
     private func sameWindow(_ a: AXUIElement?, _ b: AXUIElement?) -> Bool {
@@ -359,20 +423,25 @@ final class WindowManager {
 
     private func hudText(_ dir: Command, _ size: Double) -> String {
         if size >= 0.999 { return "Full" }   // a full-size snap fills the screen whatever the direction
-        let name: String
+        return "\(directionName(dir)) \(Settings.label(for: size))"
+    }
+
+    private func directionName(_ dir: Command) -> String {
         switch dir {
-        case .left: name = "Left"
-        case .right: name = "Right"
-        case .top: name = "Top"
-        case .bottom: name = "Bottom"
-        default: name = dir.title
+        case .left: return "Left"
+        case .right: return "Right"
+        case .top: return "Top"
+        case .bottom: return "Bottom"
+        default: return dir.title
         }
-        return "\(name) \(Settings.label(for: size))"
     }
 
     private func showHUD(_ text: String, command: Command, on screen: NSScreen?) {
+        showHUD(text, image: SnapIcon.image(command, size: settings.currentSize, canvas: SnapIcon.hudSize), on: screen)
+    }
+
+    private func showHUD(_ text: String, image: NSImage, on screen: NSScreen?) {
         guard settings.showHUD, let screen else { return }
-        let image = SnapIcon.image(command, size: settings.currentSize, canvas: SnapIcon.hudSize)
         HUD.shared.show(text, image: image, on: screen)
     }
 }
