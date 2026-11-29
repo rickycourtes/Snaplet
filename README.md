@@ -5,7 +5,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 ## Features
 
 - **Snap left, right, top or bottom** at the current snap size
-- **Toggle the snap size** (½, ⅔, ⅓, ¾, ¼, 60%, 40%). Pick which sizes the toggle cycles through
+- **Toggle the snap size** (½, ⅔, ⅓, ¾, ¼, 60%, 40%, Full). Pick which sizes the toggle cycles through
 - **Maximize**, **center**, and **move to the next display**
 - **Repeat press**: press a snap again to move the window to the display in that direction, cycle to the next size, or do nothing
 - **Custom shortcuts**: record any key combination in Settings
@@ -24,7 +24,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 | Snap Bottom          | ⌃⌥↓      |
 | Maximize             | ⌃⌥↩      |
 | Center               | ⌃⌥C      |
-| Toggle Snap Size     | ⌃⌥Space  |
+| Toggle Snap Size     | ⌥⌘Space  |
 | Move to Next Display | ⌃⌥⌘→     |
 
 ## Requirements

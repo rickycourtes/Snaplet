@@ -121,7 +121,7 @@ struct Hotkey: Codable, Equatable {
         .bottom: Hotkey(keyCode: 125, modifiers: ctrlOpt, keyLabel: "↓"),
         .maximize: Hotkey(keyCode: 36, modifiers: ctrlOpt, keyLabel: "↩"),
         .center: Hotkey(keyCode: 8, modifiers: ctrlOpt, keyLabel: "C"),
-        .cycleSize: Hotkey(keyCode: 49, modifiers: ctrlOpt, keyLabel: "Space"),
+        .cycleSize: Hotkey(keyCode: 49, modifiers: UInt32(optionKey | cmdKey), keyLabel: "Space"),
         .nextDisplay: Hotkey(keyCode: 124, modifiers: ctrlOpt | UInt32(cmdKey), keyLabel: "→"),
     ]
 }
@@ -159,6 +159,7 @@ final class Settings: ObservableObject {
         SizeOption(value: 1.0 / 4.0, label: "¼"),
         SizeOption(value: 0.6, label: "60%"),
         SizeOption(value: 0.4, label: "40%"),
+        SizeOption(value: 1.0, label: "Full"),
     ]
 
     static func label(for size: Double) -> String {

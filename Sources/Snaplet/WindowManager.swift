@@ -302,6 +302,7 @@ final class WindowManager {
     // MARK: HUD
 
     private func hudText(_ dir: Command, _ size: Double) -> String {
+        if size >= 0.999 { return "Full" }   // a full-size snap fills the screen whatever the direction
         let name: String
         switch dir {
         case .left: name = "Left"
