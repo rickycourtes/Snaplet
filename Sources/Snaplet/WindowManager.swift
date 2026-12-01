@@ -357,11 +357,15 @@ final class WindowManager {
         let sizeVal = AXValueCreate(.cgSize, &size)!
         // size → position → size: handles moving between displays of different sizes.
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
+        // Move to the target's own origin first so there is room to grow: from the old origin, macOS
+        // clamps a right/bottom window's new size to the screen edge, which looks like a fixed size.
+        var origin = r.origin
+        AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
+        AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
         // Apps with a fixed or minimum size refuse part of it: position using the size they accepted,
         // so right/bottom snaps stay on their edge instead of jumping across and back.
         var pos = anchoredOrigin(r, size: frame(of: win)?.size ?? r.size, command: command)
         AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &pos)!)
-        AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
 
         if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) }
     }
