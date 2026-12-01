@@ -357,11 +357,18 @@ final class WindowManager {
         let sizeVal = AXValueCreate(.cgSize, &size)!
         // size → position → size: handles moving between displays of different sizes.
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
-        // Move to the target's own origin first so there is room to grow: from the old origin, macOS
-        // clamps a right/bottom window's new size to the screen edge, which looks like a fixed size.
-        var origin = r.origin
-        AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
-        AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
+        // Growing a right/bottom window: move to the target's own origin first so there is room, since
+        // from the old origin macOS clamps the new size to the screen edge. Skipped for windows that
+        // can't be resized (or already refused a size), so they don't jump across and back.
+        var settable: DarwinBoolean = false
+        AXUIElementIsAttributeSettable(win, kAXSizeAttribute as CFString, &settable)
+        let cur = frame(of: win)?.size ?? r.size
+        let grows = (command == .right && r.width > cur.width + 1) || (command == .bottom && r.height > cur.height + 1)
+        if settable.boolValue, grows, !(lastLimited && sameWindow(win, lastWindow)) {
+            var origin = r.origin
+            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
+            AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
+        }
         // Apps with a fixed or minimum size refuse part of it: position using the size they accepted,
         // so right/bottom snaps stay on their edge instead of jumping across and back.
         var pos = anchoredOrigin(r, size: frame(of: win)?.size ?? r.size, command: command)
