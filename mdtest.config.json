@@ -1,0 +1,7 @@
+{
+  "testDir": "tests",
+  "setupFiles": ["tests/setup.md"],
+  "effort": "medium",
+  "concurrency": 4,
+  "maxBudgetUsd": 0.5
+}
