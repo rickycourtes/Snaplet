@@ -15,6 +15,9 @@ final class WindowManager {
     private var lastFrame: CGRect = .zero
     /// The app refused the last snap's size (fixed-width windows like System Settings).
     private var lastLimited = false
+    /// The axis (.top vertical, .left horizontal) of the middle the last apply put the window in
+    /// (or Full from there), so the toggle stays there.
+    private var lastMiddle: Command?
 
     // MARK: Entry point
 
@@ -85,9 +88,9 @@ final class WindowManager {
             }
         }
         // Nudged frames: take the anchored edge and the nearest enabled size.
-        // Snapped to the vertical middle at a preset height: draw it as it is, keeping the size.
-        if isVerticalMiddle(frame, in: screen),
-           let size = nearPreset(frame, direction: .top, screen: screen) {
+        // Snapped to a middle at a preset size: draw it as it is, keeping the size.
+        if let axis = middleAxis(frame, in: screen),
+           let size = nearPreset(frame, direction: axis, screen: screen) {
             if settings.customSize { settings.customSize = false }
             if abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
             setFreeform(frame, on: screen)
@@ -120,7 +123,7 @@ final class WindowManager {
         if settings.lastDirection != dir { settings.lastDirection = dir }
         if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
         // Snaps keep the window's own size: a maximized window is at Full, so snapping it stays full.
-        // Only the size toggle moves it on (to the next bigger size, Full wrapping to the smallest).
+        // Only the size toggle moves it on (up to Full, then back down).
         if dir == .maximize, settings.isSizeEnabled(1.0), settings.currentSize < 0.999 {
             settings.currentSize = 1.0
         }
@@ -158,12 +161,14 @@ final class WindowManager {
         // A custom-size window keeps its own width (height for top/bottom): only the edge changes.
         let custom = customRatio(frame, direction: direction, screen: screen) != nil
         if custom { target = keepAxis(target, from: frame, direction: direction, screen: screen) }
-        // Up from the bottom (or down from the top) stops in the middle first: bottom → middle → top.
-        if direction == .top || direction == .bottom, size < 0.999,
+        // Moving across from the opposite edge stops in the middle first: bottom → middle → top,
+        // left → center → right.
+        if size < 0.999,
            isAnchored(frame, to: direction.opposite, in: screen), !isAnchored(frame, to: direction, in: screen) {
-            let middle = middleRect(target, in: screen)
-            apply(win, middle, command: .center, screen: screen,
-                  hud: custom ? "Middle Custom" : "Middle \(Settings.label(for: size))")
+            let axis = Self.axis(of: direction)
+            apply(win, middleRect(target, axis: axis, in: screen), command: .center, screen: screen,
+                  hud: "\(middleName(axis)) \(custom ? "Custom" : Settings.label(for: size))")
+            lastMiddle = axis
             return
         }
         let repeated = approxEqual(frame, target)
@@ -196,24 +201,23 @@ final class WindowManager {
         if let win = focusedWindow(), let frame = frame(of: win) {
             let screen = screen(containing: frame)
             var dir: Command?
-            // A custom-size window toggles to the next preset bigger than it (wrapping to the smallest).
+            // A custom-size window toggles to the next preset from its own size, in the toggle's direction.
             if let ratio = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) })
                 .flatMap({ customRatio(frame, direction: $0, screen: screen) }) {
-                let list = settings.enabledSizes.sorted()
                 settings.currentSize = oldSize
-                newSize = list.first { $0 > ratio } ?? list[0]
-                settings.currentSize = newSize
+                newSize = settings.advanceSize(from: ratio)
             }
-            // In the vertical middle: change the height and stay in the middle.
-            if isVerticalMiddle(frame, in: screen) {
-                if let ratio = customRatio(frame, direction: .top, screen: screen) {
-                    let list = settings.enabledSizes.sorted()
-                    newSize = list.first { $0 > ratio } ?? list[0]
-                    settings.currentSize = newSize
+            // In a middle: change the size along that axis and stay in the middle.
+            let kept = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame) ? lastMiddle : nil
+            if let axis = kept ?? middleAxis(frame, in: screen) {
+                if let ratio = customRatio(frame, direction: axis, screen: screen) {
+                    newSize = settings.advanceSize(from: ratio)
                 }
-                let target = keepCross(rect(for: .top, in: screen, size: newSize), from: frame, direction: .top, screen: screen)
-                let r = newSize >= 0.999 ? target : middleRect(target, in: screen)
-                apply(win, r, command: .center, screen: screen, hud: newSize >= 0.999 ? "Full" : "Middle \(Settings.label(for: newSize))")
+                let target = keepCross(rect(for: axis, in: screen, size: newSize), from: frame, direction: axis, screen: screen)
+                let r = newSize >= 0.999 ? target : middleRect(target, axis: axis, in: screen)
+                apply(win, r, command: .center, screen: screen,
+                      hud: newSize >= 0.999 ? "Full" : "\(middleName(axis)) \(Settings.label(for: newSize))")
+                lastMiddle = axis
                 return
             }
             if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap,
@@ -382,19 +386,28 @@ final class WindowManager {
         return r.integral
     }
 
-    /// `r` (a top or bottom snap) moved to the vertical middle of the usable area.
-    private func middleRect(_ r: CGRect, in screen: NSScreen) -> CGRect {
+    /// The snap that measures size along `dir`'s axis: .top for top/bottom, .left for left/right.
+    private static func axis(of dir: Command) -> Command { dir == .top || dir == .bottom ? .top : .left }
+
+    private func middleName(_ axis: Command) -> String { axis == .top ? "Middle" : "Center" }
+
+    /// `r` (a snap along `axis`) moved to the middle of the usable area along that axis.
+    private func middleRect(_ r: CGRect, axis: Command, in screen: NSScreen) -> CGRect {
         let a = usable(screen)
         var m = r
-        m.origin.y = a.midY - r.height / 2
+        if axis == .top { m.origin.y = a.midY - r.height / 2 } else { m.origin.x = a.midX - r.width / 2 }
         return m.integral
     }
 
-    /// True when the window sits in the vertical middle without touching the top or bottom edge.
-    private func isVerticalMiddle(_ f: CGRect, in screen: NSScreen) -> Bool {
-        f.height < usableNoGap(screen).height * 0.97   // left/right snaps span the height: not "middle"
-            && abs(f.midY - usable(screen).midY) < 24
-            && !isAnchored(f, to: .top, in: screen) && !isAnchored(f, to: .bottom, in: screen)
+    /// The axis along which the window sits in the middle without touching either edge, if any.
+    /// A window spanning that axis (a left half, say, is centred vertically) doesn't count.
+    private func middleAxis(_ f: CGRect, in screen: NSScreen) -> Command? {
+        let full = usableNoGap(screen), a = usable(screen)
+        if f.height < full.height * 0.97, abs(f.midY - a.midY) < 24,
+           !isAnchored(f, to: .top, in: screen), !isAnchored(f, to: .bottom, in: screen) { return .top }
+        if f.width < full.width * 0.97, abs(f.midX - a.midX) < 24,
+           !isAnchored(f, to: .left, in: screen), !isAnchored(f, to: .right, in: screen) { return .left }
+        return nil
     }
 
     private func rect(for dir: Command, in screen: NSScreen, size: Double) -> CGRect {
@@ -520,6 +533,7 @@ final class WindowManager {
     @discardableResult
     private func apply(_ win: AXUIElement, _ r: CGRect, command: Command, screen: NSScreen, hud: String) -> Bool {
         let before = frame(of: win)
+        lastMiddle = nil
         // Show the new layout in the menu bar the moment the key goes down, before the (slower) resize;
         // the checks below correct it if the app refuses the size.
         if command.isSnap || command == .maximize { update(command, nil) }

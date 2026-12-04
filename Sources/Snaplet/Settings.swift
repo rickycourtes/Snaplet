@@ -242,14 +242,27 @@ final class Settings: ObservableObject {
 
     /// The size the toggle will switch to next.
     /// Smallest to largest, then back to the smallest (Full → smallest preset).
-    var nextSize: Double {
+    /// Which way the size toggle is heading: up to Full, then back down to the smallest, and so on.
+    var sizeGrowing = true
+
+    var nextSize: Double { nextSize(after: currentSize) }
+
+    /// The next preset from `size` in the toggle's direction, turning around at either end.
+    func nextSize(after size: Double) -> Double {
         let list = enabledSizes.sorted()
-        return list.first { $0 > currentSize + 0.001 } ?? list[0]
+        let up = list.first { $0 > size + 0.001 }, down = list.last { $0 < size - 0.001 }
+        return (sizeGrowing ? up ?? down : down ?? up) ?? list[0]
     }
 
     @discardableResult
-    func advanceSize() -> Double {
-        currentSize = nextSize
-        return currentSize
+    func advanceSize() -> Double { advanceSize(from: currentSize) }
+
+    /// Step the toggle from `size` (the window's real size, which may be custom) and remember the direction.
+    @discardableResult
+    func advanceSize(from size: Double) -> Double {
+        let next = nextSize(after: size)
+        sizeGrowing = next > size
+        currentSize = next
+        return next
     }
 }
