@@ -18,6 +18,8 @@ final class WindowManager {
     /// The axis (.top vertical, .left horizontal) of the middle the last apply put the window in
     /// (or Full from there), so the toggle stays there.
     private var lastMiddle: Command?
+    /// Width / height of a centered window, kept while the toggle scales it (Full loses the shape).
+    private var centerAspect: CGFloat = 16 / 10
 
     // MARK: Entry point
 
@@ -45,6 +47,10 @@ final class WindowManager {
             let r = CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
                            width: size.width, height: size.height)
             apply(win, r, command: .center, screen: screen, hud: "Center")
+            if r.width < area.width, r.height < area.height {
+                lastMiddle = .center
+                centerAspect = r.width / max(r.height, 1)
+            }
         case .nextDisplay:
             moveToNextDisplay(win, frame: frame, from: screen)
         case .cycleSize:
@@ -207,8 +213,23 @@ final class WindowManager {
                 settings.currentSize = oldSize
                 newSize = settings.advanceSize(from: ratio)
             }
-            // In a middle: change the size along that axis and stay in the middle.
             let kept = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame) ? lastMiddle : nil
+            // Centered on both axes: scale width and height around the center, keeping the shape.
+            if kept == .center || (kept == nil && isCentered(frame, in: screen)) {
+                if kept == nil { centerAspect = frame.width / max(frame.height, 1) }
+                let full = usableNoGap(screen)
+                let scale = max(frame.width / full.width, frame.height / full.height)
+                // Step from the window's own size (a near-preset counts as that preset), not the global one.
+                let near = settings.enabledSizes.first { abs($0 - scale) < Self.presetTolerance }
+                settings.currentSize = oldSize
+                newSize = settings.advanceSize(from: scale >= 0.97 ? 1.0 : near ?? scale)
+                let r = newSize >= 0.999 ? usable(screen) : centeredRect(scale: newSize, aspect: centerAspect, in: screen)
+                apply(win, r, command: .center, screen: screen,
+                      hud: newSize >= 0.999 ? "Full" : "Center \(Settings.label(for: newSize))")
+                lastMiddle = .center
+                return
+            }
+            // In a middle: change the size along that axis and stay in the middle.
             if let axis = kept ?? middleAxis(frame, in: screen) {
                 if let ratio = customRatio(frame, direction: axis, screen: screen) {
                     newSize = settings.advanceSize(from: ratio)
@@ -397,6 +418,22 @@ final class WindowManager {
         var m = r
         if axis == .top { m.origin.y = a.midY - r.height / 2 } else { m.origin.x = a.midX - r.width / 2 }
         return m.integral
+    }
+
+    /// Centered on both axes, smaller than the screen both ways, touching no edge.
+    private func isCentered(_ f: CGRect, in screen: NSScreen) -> Bool {
+        let full = usableNoGap(screen), a = usable(screen)
+        return f.width < full.width * 0.97 && f.height < full.height * 0.97
+            && abs(f.midX - a.midX) < 24 && abs(f.midY - a.midY) < 24
+            && ![Command.left, .right, .top, .bottom].contains { isAnchored(f, to: $0, in: screen) }
+    }
+
+    /// The biggest rect of shape `aspect` fitting in `scale` of the usable area, centered.
+    private func centeredRect(scale: Double, aspect: CGFloat, in screen: NSScreen) -> CGRect {
+        let a = usable(screen)
+        var w = a.width * scale, h = w / aspect
+        if h > a.height * scale { h = a.height * scale; w = h * aspect }
+        return CGRect(x: a.midX - w / 2, y: a.midY - h / 2, width: w, height: h).integral
     }
 
     /// The axis along which the window sits in the middle without touching either edge, if any.

@@ -21,7 +21,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 Most window managers snap every window to a fixed layout. Snaplet keeps what you already set up and only changes what you ask for.
 
 - **Snapping keeps the window's size.** A full window snapped left stays full, and a window you resized by hand keeps its custom width. Only the **Toggle Snap Size** shortcut changes the size.
-- **The toggle goes back and forth.** It steps up to Full and then back down again (⅓ → ½ → ⅔ → Full → ⅔ → ½ → ⅓ → …), starting from wherever the window is now.
+- **The toggle goes back and forth.** It steps up to Full and then back down again (⅓ → ½ → ⅔ → Full → ⅔ → ½ → ⅓ → …), starting from wherever the window is now. A window centered with ⌃⌥C grows and shrinks from its center, keeping its shape.
 - **Height and position are left alone.** Snapping left or right only changes the width and pins the window to that edge; its height and vertical position stay. Top and bottom snaps do the same for width.
 - **A middle stop on both axes.** ⌃⌥↑ from the bottom stops in the vertical middle before the top (⌃⌥↓ the same on the way down), and ⌃⌥→ from the left stops in a center column before the right (⌃⌥← the same back). The size toggle keeps a middle window in the middle.
 - **Near enough counts.** A window within 3% of a preset snaps to that preset exactly, so slightly nudged windows line back up.
