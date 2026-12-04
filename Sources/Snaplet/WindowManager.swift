@@ -94,8 +94,16 @@ final class WindowManager {
         // Covers the whole screen (native full screen, or maximized give or take a few points).
         if frame.width >= full.width * 0.97, frame.height >= full.height * 0.97 { update(.maximize, nil); return }
         let ratio = (dir == .left || dir == .right) ? frame.width / full.width : frame.height / full.height
-        guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }) else { return }
+        // Only a width (or height) close to a preset counts as that preset; anything else is a custom
+        // size, drawn where the window really is rather than labelled with the nearest preset.
+        guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }),
+              abs(size - ratio) < 0.02 else {
+            setFreeform(frame, on: screen)
+            return
+        }
         update(dir, size)
+        // Kept its own height (or width) across the snap axis: show the real shape too.
+        if !approxEqual(frame, rect(for: dir, in: screen, size: size)) { setFreeform(frame, on: screen) }
     }
 
     private func update(_ dir: Command, _ size: Double?) {

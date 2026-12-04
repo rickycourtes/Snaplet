@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     button.toolTip = "Snaplet — no window"
                 } else if let free {
                     button.image = SnapIcon.image(frame: free)
-                    button.toolTip = "Snaplet — window not snapped"
+                    button.toolTip = "Snaplet — custom size"
                 } else {
                     button.image = SnapIcon.image(dir, size: size)
                     button.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
