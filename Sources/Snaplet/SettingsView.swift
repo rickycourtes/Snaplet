@@ -194,7 +194,7 @@ private struct GeneralTab: View {
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
-                Text("Example: with a window on the left half, pressing Left again moves it to the right half of the display on your left. If there's no display that way, the size cycles instead.")
+                Text("Example: with a window on the left half, pressing Left again moves it to the right half of the display on your left. If there's no display that way, nothing happens. Only the Toggle Snap Size shortcut changes the size.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

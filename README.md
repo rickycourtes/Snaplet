@@ -9,7 +9,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 - **Snap left, right, top or bottom**, keeping the window's size
 - **Toggle the snap size** (½, ⅔, ⅓, ¾, ¼, 60%, 40%, Full). Pick which sizes the toggle cycles through
 - **Maximize**, **center**, and **move to the next display**
-- **Repeat press**: press a snap again to move the window to the display in that direction, cycle to the next size, or do nothing
+- **Repeat press**: press a snap again to move the window to the display in that direction, or do nothing
 - **Custom shortcuts**: record any key combination in Settings
 - **Window gaps**: optional spacing between windows and screen edges (0–40 pt)
 - **On-screen indicator**: a small HUD confirms each action

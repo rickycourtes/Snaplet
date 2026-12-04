@@ -168,15 +168,7 @@ final class WindowManager {
                       hud: hudText(dir, size))
                 return
             }
-            // No display that way: fall back to cycling the size.
-            fallthrough
-        case .cycleSize:
-            let oldSize = settings.currentSize
-            let newSize = settings.advanceSize()
-            if apply(win, keepCross(rect(for: direction, in: screen, size: newSize), from: frame, direction: direction, screen: screen),
-                     command: direction, screen: screen, hud: hudText(direction, newSize)) {
-                settings.currentSize = oldSize   // nothing changed: don't move the size on
-            }
+            // No display that way: stay put. Only the size toggle changes the size.
         case .nothing:
             break
         }

@@ -129,12 +129,11 @@ struct Hotkey: Codable, Equatable {
 // MARK: - Repeat behavior
 
 enum RepeatBehavior: String, CaseIterable, Codable, Identifiable {
-    case moveToDisplay, cycleSize, nothing
+    case moveToDisplay, nothing
     var id: String { rawValue }
     var title: String {
         switch self {
         case .moveToDisplay: return "Move to the display in that direction"
-        case .cycleSize: return "Cycle to the next size"
         case .nothing: return "Do nothing"
         }
     }

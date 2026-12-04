@@ -41,6 +41,6 @@ When the size toggle (`cycleSize`) is used on a window whose width didn't change
 
 The default `repeatBehavior` is `moveToDisplay`. Pressing Left on a window already snapped left, with a display to the left, snaps it to the right side of that display at the same size.
 
-### falls back to cycling when there is no display that way
+### stays put when there is no display that way
 
-With `moveToDisplay` and no display in that direction, a repeated snap cycles to the next enabled size.
+With `moveToDisplay` and no display in that direction, a repeated snap leaves the window and `settings.currentSize` unchanged. Repeated arrow snaps never change the size; only the size toggle (`cycleSize`) does. `RepeatBehavior` has no `cycleSize` case.
