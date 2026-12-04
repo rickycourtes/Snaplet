@@ -6,7 +6,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 
 ## Features
 
-- **Snap left, right, top or bottom** at the current snap size
+- **Snap left, right, top or bottom**, keeping the window's size
 - **Toggle the snap size** (½, ⅔, ⅓, ¾, ¼, 60%, 40%, Full). Pick which sizes the toggle cycles through
 - **Maximize**, **center**, and **move to the next display**
 - **Repeat press**: press a snap again to move the window to the display in that direction, cycle to the next size, or do nothing
@@ -15,6 +15,17 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 - **On-screen indicator**: a small HUD confirms each action
 - **Menu bar icon** shows the current snap size at a glance
 - Launch at login
+
+## What's different
+
+Most window managers snap every window to a fixed layout. Snaplet keeps what you already set up and only changes what you ask for.
+
+- **Snapping keeps the window's size.** A full window snapped left stays full, and a window you resized by hand keeps its custom width. Only the **Toggle Snap Size** shortcut changes the size.
+- **The toggle grows predictably.** It always goes to the next bigger size (⅓ → ½ → ⅔ → Full) and wraps from Full back to the smallest, starting from wherever the window is now.
+- **Height and position are left alone.** Snapping left or right only changes the width and pins the window to that edge; its height and vertical position stay. Top and bottom snaps do the same for width.
+- **Near enough counts.** A window within 3% of a preset snaps to that preset exactly, so slightly nudged windows line back up.
+- **The menu bar shows the truth.** The icon draws the focused window's real layout, updates live as you drag, and says **Custom** when a window isn't at any preset instead of pretending it's the nearest one.
+- **Stubborn windows are handled.** Apps with a fixed or minimum size (System Settings, terminals on a character grid) stay on the edge you snapped them to, and the HUD tells you the app kept its own size.
 
 ## Default shortcuts
 
