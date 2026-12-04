@@ -47,10 +47,9 @@ final class WindowManager {
             let r = CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
                            width: size.width, height: size.height)
             apply(win, r, command: .center, screen: screen, hud: "Center")
-            if r.width < area.width, r.height < area.height {
-                lastMiddle = .center
-                centerAspect = r.width / max(r.height, 1)
-            }
+            // The toggle now scales it around the center (a full-screen window keeps the screen's shape).
+            lastMiddle = .center
+            centerAspect = r.width / max(r.height, 1)
         case .nextDisplay:
             moveToNextDisplay(win, frame: frame, from: screen)
         case .cycleSize:
@@ -162,7 +161,13 @@ final class WindowManager {
         // Very close to a preset (nudged by hand or by the app): snap to that preset.
         if let near = nearPreset(frame, direction: direction, screen: screen),
            abs(near - settings.currentSize) > 0.001 { settings.currentSize = near }
-        let size = settings.currentSize
+        var size = settings.currentSize
+        // At Full a snap is the whole screen, so the arrow would do nothing: snap to half instead
+        // (or the closest smaller size), and the toggle takes it from there.
+        if size >= 0.999, let smaller = settings.enabledSizes.filter({ $0 < 0.999 }).min(by: { abs($0 - 0.5) < abs($1 - 0.5) }) {
+            size = smaller
+            settings.currentSize = smaller
+        }
         var target = keepCross(rect(for: direction, in: screen, size: size), from: frame, direction: direction, screen: screen)
         // A custom-size window keeps its own width (height for top/bottom): only the edge changes.
         let custom = customRatio(frame, direction: direction, screen: screen) != nil
@@ -199,70 +204,94 @@ final class WindowManager {
         case .nothing:
             break
         }
+        // Stayed put, but the arrow still says which side the toggle should resize next
+        // (a corner window snapped right and then down toggles its height).
+        lastWindow = win
+        lastCommand = direction
+        lastFrame = frame
+        lastMiddle = nil
     }
 
     private func cycleSize() {
-        let oldSize = settings.currentSize
-        var newSize = settings.advanceSize()
-        if let win = focusedWindow(), let frame = frame(of: win) {
-            let screen = screen(containing: frame)
-            var dir: Command?
-            // A custom-size window toggles to the next preset from its own size, in the toggle's direction.
-            if let ratio = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) })
-                .flatMap({ customRatio(frame, direction: $0, screen: screen) }) {
-                settings.currentSize = oldSize
-                newSize = settings.advanceSize(from: ratio)
-            }
-            let kept = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame) ? lastMiddle : nil
-            // Just snapped to an edge and not moved since: keep resizing that snap, even at Full.
-            let keptSnap = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame) && (lastCommand?.isSnap ?? false)
-            // Centered on both axes: scale width and height around the center, keeping the shape.
-            if kept == .center || (kept == nil && !keptSnap && isCentered(frame, in: screen)) {
-                if kept == nil { centerAspect = frame.width / max(frame.height, 1) }
-                let full = usableNoGap(screen)
-                let scale = max(frame.width / full.width, frame.height / full.height)
-                // Step from the window's own size (a near-preset counts as that preset), not the global one.
-                let near = settings.enabledSizes.first { abs($0 - scale) < Self.presetTolerance }
-                settings.currentSize = oldSize
-                newSize = settings.advanceSize(from: scale >= 0.97 ? 1.0 : near ?? scale)
-                let r = newSize >= 0.999 ? usable(screen) : centeredRect(scale: newSize, aspect: centerAspect, in: screen)
-                apply(win, r, command: .center, screen: screen,
-                      hud: newSize >= 0.999 ? "Full" : "Center \(Settings.label(for: newSize))")
-                lastMiddle = .center
-                return
-            }
-            // In a middle: change the size along that axis and stay in the middle.
-            if let axis = kept ?? (keptSnap ? nil : middleAxis(frame, in: screen)) {
-                if let ratio = customRatio(frame, direction: axis, screen: screen) {
-                    newSize = settings.advanceSize(from: ratio)
-                }
-                let target = keepCross(rect(for: axis, in: screen, size: newSize), from: frame, direction: axis, screen: screen)
-                let r = newSize >= 0.999 ? target : middleRect(target, axis: axis, in: screen)
-                apply(win, r, command: .center, screen: screen,
-                      hud: newSize >= 0.999 ? "Full" : "\(middleName(axis)) \(Settings.label(for: newSize))")
-                lastMiddle = axis
-                return
-            }
-            if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap,
-               approxEqual(frame, lastFrame) || isAnchored(frame, to: c, in: screen) {
-                dir = c
-            } else {
-                // Not snapped (e.g. resized by hand): snap toward whichever edge it's closest to.
-                dir = inferSnapDirection(frame, screen: screen) ?? nearestEdge(frame, in: screen)
-            }
-            if let dir {
-                // A window that can't change size along this axis: keep the size where it was, so the
-                // toggle doesn't silently advance and the next window still gets the size you picked.
-                if apply(win, keepCross(rect(for: dir, in: screen, size: newSize), from: frame, direction: dir, screen: screen),
-                         command: dir, screen: screen,
-                         hud: hudText(dir, newSize)) {
-                    settings.currentSize = oldSize
-                }
-                return
-            }
-        } else {
-            showHUD("Size \(Settings.label(for: newSize))", command: .left, on: NSScreen.main)
+        guard let win = focusedWindow(), let frame = frame(of: win) else {
+            showHUD("Size \(Settings.label(for: settings.advanceSize()))", command: .left, on: NSScreen.main)
+            return
         }
+        let screen = screen(containing: frame)
+        let full = usableNoGap(screen)
+        let same = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame)
+        let kept = same ? lastMiddle : nil
+        // Just snapped to an edge and not moved since: keep resizing that snap, even at Full.
+        let keptSnap = same && (lastCommand?.isSnap ?? false)
+
+        // Centered on both axes: scale width and height around the center, keeping the shape.
+        if kept == .center || (kept == nil && !keptSnap && isCentered(frame, in: screen)) {
+            if kept == nil { centerAspect = frame.width / max(frame.height, 1) }
+            let aspect = centerAspect
+            step(win, frame: frame, own: max(frame.width / full.width, frame.height / full.height), middle: .center) { size in
+                (size >= 0.999 ? self.usable(screen) : self.centeredRect(scale: size, aspect: aspect, in: screen),
+                 .center, size >= 0.999 ? "Full" : "Center \(Settings.label(for: size))")
+            }
+            return
+        }
+        // In a middle: change the size along that axis and stay in the middle.
+        if let axis = kept ?? (keptSnap ? nil : middleAxis(frame, in: screen)) {
+            let own = axis == .top ? frame.height / full.height : frame.width / full.width
+            step(win, frame: frame, own: own, middle: axis) { size in
+                let target = self.keepCross(self.rect(for: axis, in: screen, size: size), from: frame, direction: axis, screen: screen)
+                return (size >= 0.999 ? target : self.middleRect(target, axis: axis, in: screen),
+                        .center, size >= 0.999 ? "Full" : "\(self.middleName(axis)) \(Settings.label(for: size))")
+            }
+            return
+        }
+        // An edge snap (or a window near an edge): change its size along the snap axis.
+        let dir: Command
+        if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap,
+           same || isAnchored(frame, to: c, in: screen) {
+            dir = c
+        } else {
+            dir = inferSnapDirection(frame, screen: screen) ?? nearestEdge(frame, in: screen)
+        }
+        let own = dir == .left || dir == .right ? frame.width / full.width : frame.height / full.height
+        step(win, frame: frame, own: own, middle: nil) { size in
+            (self.keepCross(self.rect(for: dir, in: screen, size: size), from: frame, direction: dir, screen: screen),
+             dir, self.hudText(dir, size))
+        }
+    }
+
+    /// The smallest size the focused window has refused to go below, learned when an app keeps a
+    /// minimum size, so the toggle turns around there instead of asking for it again.
+    private var minWindow: AXUIElement?
+    private var minSize = CGSize.zero
+
+    /// One toggle step from the window's own size `own` (a near-preset counts as that preset),
+    /// up to Full and back down. `place` gives the frame, command and HUD text for a size.
+    private func step(_ win: AXUIElement, frame: CGRect, own: Double, middle: Command?,
+                      place: (Double) -> (CGRect, Command, String)) {
+        let start = own >= 0.97 ? 1.0 : settings.enabledSizes.first { abs($0 - own) < Self.presetTolerance } ?? own
+        if !sameWindow(win, minWindow) { minWindow = win; minSize = .zero }
+        var size = settings.advanceSize(from: start)
+        var (r, cmd, hud) = place(size)
+        // Smaller than this window allows: turn around now rather than spend a press on a refusal.
+        // (A few percent under is fine: the app just rounds up to its minimum.)
+        if r.width < minSize.width * 0.92 || r.height < minSize.height * 0.92 {
+            settings.sizeGrowing = !(size > start)
+            size = settings.advanceSize(from: start)
+            (r, cmd, hud) = place(size)
+        }
+        apply(win, r, command: cmd, screen: screen(containing: frame), hud: hud)
+        lastMiddle = middle
+        // Refused (the app kept a minimum or maximum size): remember a minimum, and head the other
+        // way on the next press. Never retried in the same press: apps that resize late would
+        // apply the refusal after the retry and undo it.
+        let got = lastFrame
+        let shrinkRefused = got.width > r.width + 12 || got.height > r.height + 12
+        let growRefused = got.width < r.width - 12 || got.height < r.height - 12
+        if shrinkRefused {
+            minSize = CGSize(width: max(minSize.width, got.width > r.width + 12 ? got.width : 0),
+                             height: max(minSize.height, got.height > r.height + 12 ? got.height : 0))
+        }
+        if shrinkRefused || growRefused { settings.sizeGrowing = !(size > start) }
     }
 
     private func inferSnapDirection(_ frame: CGRect, screen: NSScreen) -> Command? {
@@ -556,13 +585,13 @@ final class WindowManager {
         }
         // size → position → size: handles moving between displays of different sizes.
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
-        // Growing a right/bottom window: move to the target's own origin first so there is room, since
+        // Growing a window: move to the target's own origin first so there is room, since
         // from the old origin macOS clamps the new size to the screen edge. Skipped for windows that
         // can't be resized (or already refused a size), so they don't jump across and back.
         var settable: DarwinBoolean = false
         AXUIElementIsAttributeSettable(win, kAXSizeAttribute as CFString, &settable)
         let cur = frame(of: win)?.size ?? r.size
-        let grows = (command == .right && r.width > cur.width + 1) || (command == .bottom && r.height > cur.height + 1)
+        let grows = r.width > cur.width + 1 || r.height > cur.height + 1
         if settable.boolValue, grows, !(lastLimited && sameWindow(win, lastWindow)) {
             var origin = r.origin
             AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
@@ -594,7 +623,7 @@ final class WindowManager {
         // the checks below correct it if the app refuses the size.
         if command.isSnap || command == .maximize { update(command, nil) }
         setFrame(win, r, command: command)
-        var actual = frame(of: win) ?? r
+        var actual = settledFrame(of: win, target: r)
         // If the final size still differs (the last size set can change it), re-pin to the snap edge.
         let fixed = anchoredOrigin(r, size: actual.size, command: command)
         if (command == .right || command == .bottom),
@@ -632,6 +661,18 @@ final class WindowManager {
         }
         showHUD(hud, command: command, on: screen)
         return false
+    }
+
+    /// Some apps (Electron ones like Slack or Claude) resize a moment after being asked. Wait briefly
+    /// for the frame to reach the target before judging, or a size they do accept looks refused.
+    private func settledFrame(of win: AXUIElement, target r: CGRect) -> CGRect {
+        var actual = frame(of: win) ?? r
+        let deadline = Date().addingTimeInterval(0.2)
+        while !approxEqual(actual, r, tol: 4), Date() < deadline {
+            usleep(15_000)
+            actual = frame(of: win) ?? r
+        }
+        return actual
     }
 
     /// "width", "height" or "size" when the app didn't take the snap's size along the axis that matters.
