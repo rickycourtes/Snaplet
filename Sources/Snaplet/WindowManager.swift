@@ -128,7 +128,7 @@ final class WindowManager {
 
     private func snap(_ win: AXUIElement, frame: CGRect, screen: NSScreen, direction: Command) {
         let size = settings.currentSize
-        let target = rect(for: direction, in: screen, size: size)
+        let target = keepCross(rect(for: direction, in: screen, size: size), from: frame, direction: direction, screen: screen)
         let repeated = approxEqual(frame, target)
             || (sameWindow(win, lastWindow) && lastCommand == direction && approxEqual(frame, lastFrame))
 
@@ -151,8 +151,8 @@ final class WindowManager {
         case .cycleSize:
             let oldSize = settings.currentSize
             let newSize = settings.advanceSize()
-            if apply(win, rect(for: direction, in: screen, size: newSize), command: direction,
-                     screen: screen, hud: hudText(direction, newSize)) {
+            if apply(win, keepCross(rect(for: direction, in: screen, size: newSize), from: frame, direction: direction, screen: screen),
+                     command: direction, screen: screen, hud: hudText(direction, newSize)) {
                 settings.currentSize = oldSize   // nothing changed: don't move the size on
             }
         case .nothing:
@@ -176,7 +176,8 @@ final class WindowManager {
             if let dir {
                 // A window that can't change size along this axis: keep the size where it was, so the
                 // toggle doesn't silently advance and the next window still gets the size you picked.
-                if apply(win, rect(for: dir, in: screen, size: newSize), command: dir, screen: screen,
+                if apply(win, keepCross(rect(for: dir, in: screen, size: newSize), from: frame, direction: dir, screen: screen),
+                         command: dir, screen: screen,
                          hud: hudText(dir, newSize)) {
                     settings.currentSize = oldSize
                 }
@@ -211,7 +212,7 @@ final class WindowManager {
         return gaps.min { $0.1 < $1.1 }!.0
     }
 
-    /// True when the window hugs the snap edge for `dir` and spans the full perpendicular axis,
+    /// True when the window hugs the snap edge for `dir` (at any height or width across),
     /// without filling the whole screen (that's a maximize, not a snap).
     private func isAnchored(_ f: CGRect, to dir: Command, in screen: NSScreen) -> Bool {
         let full = rect(for: dir, in: screen, size: 1)
@@ -219,10 +220,10 @@ final class WindowManager {
         let fullWidth = abs(f.minX - full.minX) < tol && abs(f.maxX - full.maxX) < tol
         let fullHeight = abs(f.minY - full.minY) < tol && abs(f.maxY - full.maxY) < tol
         switch dir {
-        case .left: return abs(f.minX - full.minX) < tol && fullHeight && !fullWidth
-        case .right: return abs(f.maxX - full.maxX) < tol && fullHeight && !fullWidth
-        case .top: return abs(f.minY - full.minY) < tol && fullWidth && !fullHeight
-        case .bottom: return abs(f.maxY - full.maxY) < tol && fullWidth && !fullHeight
+        case .left: return abs(f.minX - full.minX) < tol && !fullWidth
+        case .right: return abs(f.maxX - full.maxX) < tol && !fullWidth
+        case .top: return abs(f.minY - full.minY) < tol && !fullHeight
+        case .bottom: return abs(f.maxY - full.maxY) < tol && !fullHeight
         default: return false
         }
     }
@@ -267,6 +268,23 @@ final class WindowManager {
     private func usable(_ screen: NSScreen) -> CGRect {
         let g = settings.gap
         return usableNoGap(screen).insetBy(dx: g, dy: g)
+    }
+
+    /// Keep the window's own height and vertical position on left/right snaps (width and horizontal
+    /// position on top/bottom), clamped to the usable area; only the snap axis changes.
+    private func keepCross(_ r: CGRect, from f: CGRect, direction: Command, screen: NSScreen) -> CGRect {
+        let a = usable(screen)
+        var r = r
+        switch direction {
+        case .left, .right:
+            r.size.height = min(f.height, a.height)
+            r.origin.y = min(max(f.minY, a.minY), a.maxY - r.height)
+        case .top, .bottom:
+            r.size.width = min(f.width, a.width)
+            r.origin.x = min(max(f.minX, a.minX), a.maxX - r.width)
+        default: break
+        }
+        return r.integral
     }
 
     private func rect(for dir: Command, in screen: NSScreen, size: Double) -> CGRect {
