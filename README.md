@@ -23,6 +23,7 @@ Most window managers snap every window to a fixed layout. Snaplet keeps what you
 - **Snapping keeps the window's size.** A full window snapped left stays full, and a window you resized by hand keeps its custom width. Only the **Toggle Snap Size** shortcut changes the size.
 - **The toggle grows predictably.** It always goes to the next bigger size (⅓ → ½ → ⅔ → Full) and wraps from Full back to the smallest, starting from wherever the window is now.
 - **Height and position are left alone.** Snapping left or right only changes the width and pins the window to that edge; its height and vertical position stay. Top and bottom snaps do the same for width.
+- **A middle stop for vertical snaps.** ⌃⌥↑ from the bottom stops in the vertical middle before going to the top, and ⌃⌥↓ does the same on the way down. The size toggle keeps a middle window in the middle.
 - **Near enough counts.** A window within 3% of a preset snaps to that preset exactly, so slightly nudged windows line back up.
 - **The menu bar shows the truth.** The icon draws the focused window's real layout, updates live as you drag, and says **Custom** when a window isn't at any preset instead of pretending it's the nearest one.
 - **Stubborn windows are handled.** Apps with a fixed or minimum size (System Settings, terminals on a character grid) stay on the edge you snapped them to, and the HUD tells you the app kept its own size.

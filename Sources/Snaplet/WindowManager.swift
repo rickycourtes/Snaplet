@@ -85,6 +85,14 @@ final class WindowManager {
             }
         }
         // Nudged frames: take the anchored edge and the nearest enabled size.
+        // Snapped to the vertical middle at a preset height: draw it as it is, keeping the size.
+        if isVerticalMiddle(frame, in: screen),
+           let size = nearPreset(frame, direction: .top, screen: screen) {
+            if settings.customSize { settings.customSize = false }
+            if abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
+            setFreeform(frame, on: screen)
+            return
+        }
         guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else {
             // Not in any layout (dragged, resized, centered): draw the window where it really is.
             setCustom(frame, on: screen)
@@ -150,6 +158,14 @@ final class WindowManager {
         // A custom-size window keeps its own width (height for top/bottom): only the edge changes.
         let custom = customRatio(frame, direction: direction, screen: screen) != nil
         if custom { target = keepAxis(target, from: frame, direction: direction, screen: screen) }
+        // Up from the bottom (or down from the top) stops in the middle first: bottom → middle → top.
+        if direction == .top || direction == .bottom, size < 0.999,
+           isAnchored(frame, to: direction.opposite, in: screen), !isAnchored(frame, to: direction, in: screen) {
+            let middle = middleRect(target, in: screen)
+            apply(win, middle, command: .center, screen: screen,
+                  hud: custom ? "Middle Custom" : "Middle \(Settings.label(for: size))")
+            return
+        }
         let repeated = approxEqual(frame, target)
             || (sameWindow(win, lastWindow) && lastCommand == direction && approxEqual(frame, lastFrame))
 
@@ -187,6 +203,18 @@ final class WindowManager {
                 settings.currentSize = oldSize
                 newSize = list.first { $0 > ratio } ?? list[0]
                 settings.currentSize = newSize
+            }
+            // In the vertical middle: change the height and stay in the middle.
+            if isVerticalMiddle(frame, in: screen) {
+                if let ratio = customRatio(frame, direction: .top, screen: screen) {
+                    let list = settings.enabledSizes.sorted()
+                    newSize = list.first { $0 > ratio } ?? list[0]
+                    settings.currentSize = newSize
+                }
+                let target = keepCross(rect(for: .top, in: screen, size: newSize), from: frame, direction: .top, screen: screen)
+                let r = newSize >= 0.999 ? target : middleRect(target, in: screen)
+                apply(win, r, command: .center, screen: screen, hud: newSize >= 0.999 ? "Full" : "Middle \(Settings.label(for: newSize))")
+                return
             }
             if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap,
                approxEqual(frame, lastFrame) || isAnchored(frame, to: c, in: screen) {
@@ -352,6 +380,21 @@ final class WindowManager {
         default: break
         }
         return r.integral
+    }
+
+    /// `r` (a top or bottom snap) moved to the vertical middle of the usable area.
+    private func middleRect(_ r: CGRect, in screen: NSScreen) -> CGRect {
+        let a = usable(screen)
+        var m = r
+        m.origin.y = a.midY - r.height / 2
+        return m.integral
+    }
+
+    /// True when the window sits in the vertical middle without touching the top or bottom edge.
+    private func isVerticalMiddle(_ f: CGRect, in screen: NSScreen) -> Bool {
+        f.height < usableNoGap(screen).height * 0.97   // left/right snaps span the height: not "middle"
+            && abs(f.midY - usable(screen).midY) < 24
+            && !isAnchored(f, to: .top, in: screen) && !isAnchored(f, to: .bottom, in: screen)
     }
 
     private func rect(for dir: Command, in screen: NSScreen, size: Double) -> CGRect {
