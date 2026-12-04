@@ -79,11 +79,19 @@ final class LayoutWatcher {
         observedApp = nil
     }
 
-    /// Drags fire a stream of move/resize events; only look once things settle.
+    private var lastSync = Date.distantPast
+    private static let interval: TimeInterval = 0.05
+
+    /// Drags fire a stream of move/resize events: follow them live, at most every 50 ms,
+    /// with a trailing sync so the final position always lands.
     func scheduleSync() {
         pending?.cancel()
-        let work = DispatchWorkItem { WindowManager.shared.syncFromFocusedWindow() }
+        let work = DispatchWorkItem { [weak self] in
+            self?.lastSync = Date()
+            WindowManager.shared.syncFromFocusedWindow()
+        }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        let wait = max(0, Self.interval - Date().timeIntervalSince(lastSync))
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 }

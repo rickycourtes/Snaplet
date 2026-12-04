@@ -72,7 +72,11 @@ final class WindowManager {
         let screen = screen(containing: frame)
         // A window filling the screen is maximized, not "Left at Full": checking this first keeps the
         // snap size where it was, so the menu doesn't flip every direction to Full.
-        if approxEqual(frame, usable(screen)) { update(.maximize, nil); return }
+        // Apps that fill the screen themselves (edge to edge, ignoring the gap) count as maximized too.
+        let edge = usableNoGap(screen)
+        if approxEqual(frame, usable(screen)) || (frame.width >= edge.width * 0.97 && frame.height >= edge.height * 0.97) {
+            update(.maximize, nil); return
+        }
         // Exact match against any enabled size.
         for dir in [Command.left, .right, .top, .bottom] {
             for size in settings.enabledSizes where approxEqual(frame, rect(for: dir, in: screen, size: size)) {
@@ -389,6 +393,9 @@ final class WindowManager {
     @discardableResult
     private func apply(_ win: AXUIElement, _ r: CGRect, command: Command, screen: NSScreen, hud: String) -> Bool {
         let before = frame(of: win)
+        // Show the new layout in the menu bar the moment the key goes down, before the (slower) resize;
+        // the checks below correct it if the app refuses the size.
+        if command.isSnap || command == .maximize { update(command, nil) }
         setFrame(win, r, command: command)
         var actual = frame(of: win) ?? r
         // If the final size still differs (the last size set can change it), re-pin to the snap edge.

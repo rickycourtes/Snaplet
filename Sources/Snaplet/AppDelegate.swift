@@ -25,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     button.image = SnapIcon.image(dir, size: size)
                     button.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
                 }
+                // Draw now, not when the main thread is next free (it may be busy resizing a window).
+                button.displayIfNeeded()
+                CATransaction.flush()
             }
             .store(in: &cancellables)
         let menu = NSMenu()
