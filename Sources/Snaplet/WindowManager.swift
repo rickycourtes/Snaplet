@@ -214,8 +214,10 @@ final class WindowManager {
                 newSize = settings.advanceSize(from: ratio)
             }
             let kept = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame) ? lastMiddle : nil
+            // Just snapped to an edge and not moved since: keep resizing that snap, even at Full.
+            let keptSnap = sameWindow(win, lastWindow) && approxEqual(frame, lastFrame) && (lastCommand?.isSnap ?? false)
             // Centered on both axes: scale width and height around the center, keeping the shape.
-            if kept == .center || (kept == nil && isCentered(frame, in: screen)) {
+            if kept == .center || (kept == nil && !keptSnap && isCentered(frame, in: screen)) {
                 if kept == nil { centerAspect = frame.width / max(frame.height, 1) }
                 let full = usableNoGap(screen)
                 let scale = max(frame.width / full.width, frame.height / full.height)
@@ -230,7 +232,7 @@ final class WindowManager {
                 return
             }
             // In a middle: change the size along that axis and stay in the middle.
-            if let axis = kept ?? middleAxis(frame, in: screen) {
+            if let axis = kept ?? (keptSnap ? nil : middleAxis(frame, in: screen)) {
                 if let ratio = customRatio(frame, direction: axis, screen: screen) {
                     newSize = settings.advanceSize(from: ratio)
                 }
@@ -440,6 +442,8 @@ final class WindowManager {
     /// A window spanning that axis (a left half, say, is centred vertically) doesn't count.
     private func middleAxis(_ f: CGRect, in screen: NSScreen) -> Command? {
         let full = usableNoGap(screen), a = usable(screen)
+        // Touching any edge makes it a snap that kept its own size across, not a middle.
+        if [Command.left, .right, .top, .bottom].contains(where: { isAnchored(f, to: $0, in: screen) }) { return nil }
         if f.height < full.height * 0.97, abs(f.midY - a.midY) < 24,
            !isAnchored(f, to: .top, in: screen), !isAnchored(f, to: .bottom, in: screen) { return .top }
         if f.width < full.width * 0.97, abs(f.midX - a.midX) < 24,
@@ -536,6 +540,20 @@ final class WindowManager {
 
         var size = r.size
         let sizeVal = AXValueCreate(.cgSize, &size)!
+        // Centered windows grow and shrink around their middle: when growing, move first so the new size
+        // isn't clipped at the screen edge; then re-center on whatever size the app accepted.
+        if command == .center {
+            let cur = frame(of: win)?.size ?? r.size
+            var origin = r.origin
+            if r.width > cur.width + 1 || r.height > cur.height + 1 {
+                AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
+            }
+            AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
+            var pos = anchoredOrigin(r, size: frame(of: win)?.size ?? r.size, command: command)
+            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &pos)!)
+            if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) }
+            return
+        }
         // size → position → size: handles moving between displays of different sizes.
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
         // Growing a right/bottom window: move to the target's own origin first so there is room, since
@@ -562,6 +580,7 @@ final class WindowManager {
         switch command {
         case .right: return CGPoint(x: r.maxX - size.width, y: r.minY)
         case .bottom: return CGPoint(x: r.minX, y: r.maxY - size.height)
+        case .center: return CGPoint(x: (r.midX - size.width / 2).rounded(), y: (r.midY - size.height / 2).rounded())
         default: return r.origin
         }
     }
