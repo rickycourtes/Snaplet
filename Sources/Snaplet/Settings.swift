@@ -248,8 +248,9 @@ final class Settings: ObservableObject {
     var nextSize: Double { nextSize(after: currentSize) }
 
     /// The next preset from `size` in the toggle's direction, turning around at either end.
-    func nextSize(after size: Double) -> Double {
-        let list = enabledSizes.sorted()
+    /// `extra` is one more stop (a window's own custom size) between the presets.
+    func nextSize(after size: Double, extra: Double? = nil) -> Double {
+        let list = (enabledSizes + (extra.map { [$0] } ?? [])).sorted()
         let up = list.first { $0 > size + 0.001 }, down = list.last { $0 < size - 0.001 }
         return (sizeGrowing ? up ?? down : down ?? up) ?? list[0]
     }
@@ -259,8 +260,8 @@ final class Settings: ObservableObject {
 
     /// Step the toggle from `size` (the window's real size, which may be custom) and remember the direction.
     @discardableResult
-    func advanceSize(from size: Double) -> Double {
-        let next = nextSize(after: size)
+    func advanceSize(from size: Double, extra: Double? = nil) -> Double {
+        let next = nextSize(after: size, extra: extra)
         sizeGrowing = next > size
         currentSize = next
         return next
