@@ -177,6 +177,8 @@ final class Settings: ObservableObject {
     @Published var freeformFrame: CGRect?
     /// Set while the frontmost app has no window to snap, so the icon doesn't show a closed window's layout.
     @Published var noWindow = false
+    /// Set while the focused window's size isn't one of the presets, so menus say "Custom".
+    @Published var customSize = false
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }

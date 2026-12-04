@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Menu bar icon mirrors the real layout: the last snap at the current size, or the window's
         // actual frame when it isn't in any layout.
         let st = Settings.shared
-        st.$currentSize.combineLatest(st.$lastDirection, st.$freeformFrame, st.$noWindow)
+        st.$currentSize.combineLatest(st.$lastDirection, st.$freeformFrame, st.$noWindow.combineLatest(st.$customSize).map(\.0))
             .sink { [weak self] size, dir, free, noWindow in
                 guard let button = self?.statusItem.button else { return }
                 if noWindow {
@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     button.toolTip = "Snaplet — no window"
                 } else if let free {
                     button.image = SnapIcon.image(frame: free)
-                    button.toolTip = "Snaplet — custom size"
+                    button.toolTip = st.customSize ? "Snaplet — custom size" : "Snaplet — snap size \(Settings.label(for: size))"
                 } else {
                     button.image = SnapIcon.image(dir, size: size)
                     button.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let next = s.enabledSizes[((s.enabledSizes.firstIndex { abs($0 - s.currentSize) < 0.001 } ?? -1) + 1) % s.enabledSizes.count]
         for cmd in Command.allCases {
             var title = cmd.title
-            if cmd.isSnap { title += " (\(Settings.label(for: s.currentSize)))" }
+            if cmd.isSnap { title += " (\(s.customSize ? "Custom" : Settings.label(for: s.currentSize)))" }
             if cmd == .cycleSize { title += " → \(Settings.label(for: next))" }
             let item = NSMenuItem(title: title, action: #selector(runCommand(_:)), keyEquivalent: "")
             item.target = self
@@ -85,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             it.target = self
             it.representedObject = v
             it.image = SnapIcon.image(.left, size: v)
-            it.state = abs(v - s.currentSize) < 0.001 ? .on : .off
+            it.state = !s.customSize && abs(v - s.currentSize) < 0.001 ? .on : .off
             sub.addItem(it)
         }
         sizeItem.submenu = sub

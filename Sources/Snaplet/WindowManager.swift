@@ -87,7 +87,7 @@ final class WindowManager {
         // Nudged frames: take the anchored edge and the nearest enabled size.
         guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else {
             // Not in any layout (dragged, resized, centered): draw the window where it really is.
-            setFreeform(frame, on: screen)
+            setCustom(frame, on: screen)
             return
         }
         let full = usableNoGap(screen)
@@ -98,7 +98,7 @@ final class WindowManager {
         // size, drawn where the window really is rather than labelled with the nearest preset.
         guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }),
               abs(size - ratio) < 0.02 else {
-            setFreeform(frame, on: screen)
+            setCustom(frame, on: screen)
             return
         }
         update(dir, size)
@@ -108,6 +108,7 @@ final class WindowManager {
 
     private func update(_ dir: Command, _ size: Double?) {
         if settings.freeformFrame != nil { settings.freeformFrame = nil }
+        if settings.customSize { settings.customSize = false }
         if settings.lastDirection != dir { settings.lastDirection = dir }
         if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
         // Snaps keep the window's own size: a maximized window is at Full, so snapping it stays full.
@@ -124,6 +125,12 @@ final class WindowManager {
                        width: frame.width / a.width, height: frame.height / a.height)
             .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
         return r.isNull ? nil : r
+    }
+
+    /// The focused window isn't at any preset size: show it as it is and label it Custom.
+    private func setCustom(_ frame: CGRect, on screen: NSScreen) {
+        setFreeform(frame, on: screen)
+        if !settings.customSize { settings.customSize = true }
     }
 
     private func setFreeform(_ frame: CGRect, on screen: NSScreen) {
