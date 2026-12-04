@@ -240,16 +240,15 @@ final class Settings: ObservableObject {
     }
 
     /// The size the toggle will switch to next.
+    /// Smallest to largest, then back to the smallest (Full → smallest preset).
     var nextSize: Double {
-        let idx = enabledSizes.firstIndex { abs($0 - currentSize) < 0.001 } ?? -1
-        return enabledSizes[(idx + 1) % enabledSizes.count]
+        let list = enabledSizes.sorted()
+        return list.first { $0 > currentSize + 0.001 } ?? list[0]
     }
 
     @discardableResult
     func advanceSize() -> Double {
-        let list = enabledSizes
-        let idx = list.firstIndex { abs($0 - currentSize) < 0.001 } ?? -1
-        currentSize = list[(idx + 1) % list.count]
+        currentSize = nextSize
         return currentSize
     }
 }

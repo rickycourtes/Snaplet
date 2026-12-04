@@ -80,11 +80,11 @@ final class WindowManager {
         // Exact match against any enabled size.
         for dir in [Command.left, .right, .top, .bottom] {
             for size in settings.enabledSizes where approxEqual(frame, rect(for: dir, in: screen, size: size)) {
-                update(dir, size)
+                update(dir, nil)
                 return
             }
         }
-        // Nudged frames: take the anchored edge and the nearest enabled size.
+        // Nudged frames: take the anchored edge.
         guard let dir = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) }) else {
             // Not in any layout (dragged, resized, centered): draw the window where it really is.
             setFreeform(frame, on: screen)
@@ -93,21 +93,13 @@ final class WindowManager {
         let full = usableNoGap(screen)
         // Covers the whole screen (native full screen, or maximized give or take a few points).
         if frame.width >= full.width * 0.97, frame.height >= full.height * 0.97 { update(.maximize, nil); return }
-        let ratio = (dir == .left || dir == .right) ? frame.width / full.width : frame.height / full.height
-        guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }) else { return }
-        update(dir, size)
+        update(dir, nil)
     }
 
     private func update(_ dir: Command, _ size: Double?) {
         if settings.freeformFrame != nil { settings.freeformFrame = nil }
         if settings.lastDirection != dir { settings.lastDirection = dir }
-        if let size, abs(settings.currentSize - size) > 0.001 { settings.currentSize = size }
-        // A maximized window with the snap size on Full would make every snap a no-op that looks like
-        // maximize; fall back to a real split so the menu shows halves (or whatever is enabled).
-        if dir == .maximize, settings.currentSize > 0.999,
-           let split = settings.enabledSizes.first(where: { $0 < 0.999 }) {
-            settings.currentSize = split
-        }
+        // The snap size only changes through the size toggle, never from how a window happens to sit.
     }
 
     /// `frame` as a fraction of the screen's usable area (0…1, y down), for drawing it in an icon.
