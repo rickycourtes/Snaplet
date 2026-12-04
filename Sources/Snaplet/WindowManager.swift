@@ -97,7 +97,7 @@ final class WindowManager {
         // Only a width (or height) close to a preset counts as that preset; anything else is a custom
         // size, drawn where the window really is rather than labelled with the nearest preset.
         guard let size = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }),
-              abs(size - ratio) < 0.02 else {
+              abs(size - ratio) < Self.presetTolerance else {
             setCustom(frame, on: screen)
             return
         }
@@ -142,13 +142,20 @@ final class WindowManager {
     // MARK: Snapping
 
     private func snap(_ win: AXUIElement, frame: CGRect, screen: NSScreen, direction: Command) {
+        // Very close to a preset (nudged by hand or by the app): snap to that preset.
+        if let near = nearPreset(frame, direction: direction, screen: screen),
+           abs(near - settings.currentSize) > 0.001 { settings.currentSize = near }
         let size = settings.currentSize
-        let target = keepCross(rect(for: direction, in: screen, size: size), from: frame, direction: direction, screen: screen)
+        var target = keepCross(rect(for: direction, in: screen, size: size), from: frame, direction: direction, screen: screen)
+        // A custom-size window keeps its own width (height for top/bottom): only the edge changes.
+        let custom = customRatio(frame, direction: direction, screen: screen) != nil
+        if custom { target = keepAxis(target, from: frame, direction: direction, screen: screen) }
         let repeated = approxEqual(frame, target)
             || (sameWindow(win, lastWindow) && lastCommand == direction && approxEqual(frame, lastFrame))
 
         guard repeated else {
-            apply(win, target, command: direction, screen: screen, hud: hudText(direction, size))
+            apply(win, target, command: direction, screen: screen,
+                  hud: custom ? "\(directionName(direction)) Custom" : hudText(direction, size))
             return
         }
 
@@ -177,10 +184,18 @@ final class WindowManager {
 
     private func cycleSize() {
         let oldSize = settings.currentSize
-        let newSize = settings.advanceSize()
+        var newSize = settings.advanceSize()
         if let win = focusedWindow(), let frame = frame(of: win) {
             let screen = screen(containing: frame)
             var dir: Command?
+            // A custom-size window toggles to the next preset bigger than it (wrapping to the smallest).
+            if let ratio = [Command.left, .right, .top, .bottom].first(where: { isAnchored(frame, to: $0, in: screen) })
+                .flatMap({ customRatio(frame, direction: $0, screen: screen) }) {
+                let list = settings.enabledSizes.sorted()
+                settings.currentSize = oldSize
+                newSize = list.first { $0 > ratio } ?? list[0]
+                settings.currentSize = newSize
+            }
             if sameWindow(win, lastWindow), let c = lastCommand, c.isSnap,
                approxEqual(frame, lastFrame) || isAnchored(frame, to: c, in: screen) {
                 dir = c
@@ -283,6 +298,51 @@ final class WindowManager {
     private func usable(_ screen: NSScreen) -> CGRect {
         let g = settings.gap
         return usableNoGap(screen).insetBy(dx: g, dy: g)
+    }
+
+    /// The window's size along the snap axis as a fraction of the screen, when it isn't a preset.
+    private func customRatio(_ f: CGRect, direction: Command, screen: NSScreen) -> Double? {
+        let full = usableNoGap(screen)
+        let ratio: Double
+        switch direction {
+        case .left, .right: ratio = f.width / full.width
+        case .top, .bottom: ratio = f.height / full.height
+        default: return nil
+        }
+        if ratio >= 0.97 { return nil }
+        return settings.enabledSizes.contains(where: { abs($0 - ratio) < Self.presetTolerance }) ? nil : ratio
+    }
+
+    /// How far (as a fraction of the screen) a window can be off a preset and still count as it.
+    static let presetTolerance = 0.03
+
+    /// The preset the window's size along the snap axis is very close to, if any.
+    private func nearPreset(_ f: CGRect, direction: Command, screen: NSScreen) -> Double? {
+        let full = usableNoGap(screen)
+        let ratio: Double
+        switch direction {
+        case .left, .right: ratio = f.width / full.width
+        case .top, .bottom: ratio = f.height / full.height
+        default: return nil
+        }
+        // Spanning the axis (e.g. a left half snapped up) says nothing about the size: keep the setting.
+        guard ratio < 0.97, let p = settings.enabledSizes.min(by: { abs($0 - ratio) < abs($1 - ratio) }),
+              abs(p - ratio) < Self.presetTolerance else { return nil }
+        return p
+    }
+
+    /// Give `r` the window's own size along the snap axis, still pinned to the snap edge.
+    private func keepAxis(_ r: CGRect, from f: CGRect, direction: Command, screen: NSScreen) -> CGRect {
+        let a = usable(screen)
+        var r = r
+        switch direction {
+        case .left: r.size.width = min(f.width, a.width)
+        case .right: r.size.width = min(f.width, a.width); r.origin.x = a.maxX - r.width
+        case .top: r.size.height = min(f.height, a.height)
+        case .bottom: r.size.height = min(f.height, a.height); r.origin.y = a.maxY - r.height
+        default: break
+        }
+        return r.integral
     }
 
     /// Keep the window's own height and vertical position on left/right snaps (width and horizontal
