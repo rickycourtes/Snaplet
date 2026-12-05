@@ -168,6 +168,14 @@ final class Settings: ObservableObject {
     private let d = UserDefaults.standard
 
     @Published var hotkeys: [Command: Hotkey] { didSet { saveHotkeys() } }
+    /// The size a directional snap actually uses: at Full it falls back to the enabled size closest to half.
+    var snapSize: Double {
+        guard currentSize >= 0.999,
+              let smaller = enabledSizes.filter({ $0 < 0.999 }).min(by: { abs($0 - 0.5) < abs($1 - 0.5) })
+        else { return currentSize }
+        return smaller
+    }
+
     @Published var enabledSizes: [Double] { didSet { d.set(enabledSizes, forKey: "enabledSizes"); fixCurrentSize() } }
     @Published var currentSize: Double { didSet { d.set(currentSize, forKey: "currentSize") } }
     /// Most recent layout (snap direction, center or maximize), so the menu bar icon matches the window it just placed.

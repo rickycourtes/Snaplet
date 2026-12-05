@@ -15,6 +15,8 @@ final class WindowManager {
     private var lastFrame: CGRect = .zero
     /// The app refused the last snap's size (fixed-width windows like System Settings).
     private var lastLimited = false
+    /// Axes on which the app refused to grow the last window (a fixed or maximum width/height).
+    private var growRefusedW = false, growRefusedH = false
     /// The axis (.top vertical, .left horizontal) of the middle the last apply put the window in
     /// (or Full from there), so the toggle stays there.
     private var lastMiddle: Command?
@@ -164,9 +166,9 @@ final class WindowManager {
         var size = settings.currentSize
         // At Full a snap is the whole screen, so the arrow would do nothing: snap to half instead
         // (or the closest smaller size), and the toggle takes it from there.
-        if size >= 0.999, let smaller = settings.enabledSizes.filter({ $0 < 0.999 }).min(by: { abs($0 - 0.5) < abs($1 - 0.5) }) {
-            size = smaller
-            settings.currentSize = smaller
+        if size >= 0.999, settings.snapSize < 0.999 {
+            size = settings.snapSize
+            settings.currentSize = size
         }
         var target = keepCross(rect(for: direction, in: screen, size: size), from: frame, direction: direction, screen: screen)
         // A custom-size window keeps its own width (height for top/bottom): only the edge changes.
@@ -619,10 +621,16 @@ final class WindowManager {
         // can't be resized (or already refused a size), so they don't jump across and back.
         var settable: DarwinBoolean = false
         AXUIElementIsAttributeSettable(win, kAXSizeAttribute as CFString, &settable)
-        let cur = frame(of: win)?.size ?? r.size
-        let grows = r.width > cur.width + 1 || r.height > cur.height + 1
-        if settable.boolValue, grows, !(lastLimited && sameWindow(win, lastWindow)) {
-            var origin = r.origin
+        let curFrame = frame(of: win) ?? r
+        let cur = curFrame.size
+        // Only along an axis that grows, and not one where this app already refused to grow
+        // (fixed width, say): a window that merely kept a minimum size must still get room to grow,
+        // or growing at the right/bottom edge is clipped by the screen and the toggle gets stuck.
+        let same = sameWindow(win, lastWindow)
+        let growX = r.width > cur.width + 1 && !(same && growRefusedW)
+        let growY = r.height > cur.height + 1 && !(same && growRefusedH)
+        if settable.boolValue, growX || growY {
+            var origin = CGPoint(x: growX ? r.minX : curFrame.minX, y: growY ? r.minY : curFrame.minY)
             AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
             AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
         }
@@ -669,6 +677,8 @@ final class WindowManager {
         // instead of a size it didn't take, so the icon and HUD don't claim something that didn't happen.
         let limit = sizeLimit(target: r, actual: actual, command: command)
         lastLimited = limit != nil
+        growRefusedW = actual.width < r.width - 12
+        growRefusedH = actual.height < r.height - 12
         if let limit {
             setFreeform(actual, on: screen)
             let name = directionName(command)

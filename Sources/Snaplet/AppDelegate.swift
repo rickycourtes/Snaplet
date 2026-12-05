@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let next = s.enabledSizes[((s.enabledSizes.firstIndex { abs($0 - s.currentSize) < 0.001 } ?? -1) + 1) % s.enabledSizes.count]
         for cmd in Command.allCases {
             var title = cmd.title
-            if cmd.isSnap { title += " (\(s.customSize ? "Custom" : Settings.label(for: s.currentSize)))" }
+            if cmd.isSnap { title += " (\(s.customSize ? "Custom" : Settings.label(for: s.snapSize)))" }
             if cmd == .cycleSize { title += " → \(Settings.label(for: next))" }
             let item = NSMenuItem(title: title, action: #selector(runCommand(_:)), keyEquivalent: "")
             item.target = self
@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Toggle shows the size you'll get next; snaps show the current size.
             item.image = cmd == .cycleSize
                 ? SnapIcon.image(.left, size: next)
-                : SnapIcon.image(cmd, size: s.currentSize)
+                : SnapIcon.image(cmd, size: cmd.isSnap ? s.snapSize : s.currentSize)
             if let hk = s.hotkeys[cmd], let key = hk.menuKeyEquivalent {
                 item.keyEquivalent = key
                 item.keyEquivalentModifierMask = hk.cocoaModifiers
