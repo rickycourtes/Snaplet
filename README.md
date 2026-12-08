@@ -7,26 +7,26 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 ## Features
 
 - **Snap left, right, top or bottom**, keeping the window's size
-- **Toggle the snap size** (½, ⅔, ⅓, ¾, ¼, 60%, 40%, Full). Pick which sizes the toggle cycles through
+- **Toggle width or height** (½, ⅔, ⅓, ¾, ¼, 60%, 40%, Full). Pick which sizes the toggles cycle through, or pick one from the menu
 - **Maximize**, **center**, and **move to the next display**
 - **Repeat press**: press a snap again to move the window to the display in that direction, or do nothing
 - **Custom shortcuts**: record any key combination in Settings
 - **Window gaps**: optional spacing between windows and screen edges (0–40 pt)
 - **On-screen indicator**: a small HUD confirms each action
-- **Menu bar icon** shows the current snap size at a glance
+- **Menu bar icon** shows the focused window's layout at a glance
 - Launch at login
 
 ## What's different
 
-Most window managers snap every window to a fixed layout. Snaplet keeps what you already set up and only changes what you ask for.
+Most window managers snap every window to a fixed layout. Snaplet does one thing per shortcut.
 
-- **Snapping keeps the window's size.** A window you resized by hand keeps its custom width. At Full, an arrow snaps to half instead (the menu shows ½ so you know), since a full-screen snap wouldn't move anything. Only the **Toggle Snap Size** shortcut changes the size.
-- **The toggle goes back and forth.** It steps up to Full and then back down again (⅓ → ½ → ⅔ → Full → ⅔ → ½ → ⅓ → …), starting from wherever the window is now. A window centered with ⌃⌥C grows and shrinks from its center, keeping its shape. Middle and center windows scale both ways at once. A window's own size is kept as an extra Custom stop in its loop. Hold the shortcut to keep stepping, and windows with a minimum size turn around at it instead of getting stuck, including at the bottom and right edges.
-- **Height and position are left alone.** Snapping left or right only changes the width and pins the window to that edge; its height and vertical position stay. Top and bottom snaps do the same for width.
-- **A middle stop on both axes.** ⌃⌥↑ from the bottom stops in the vertical middle before the top (⌃⌥↓ the same on the way down), and ⌃⌥→ from the left stops in a center column before the right (⌃⌥← the same back). The size toggle keeps a middle window in the middle.
-- **Near enough counts.** A window within 3% of a preset snaps to that preset exactly, so slightly nudged windows line back up.
-- **The menu bar shows the truth.** The icon draws the focused window's real layout, updates live as you drag, and says **Custom** when a window isn't at any preset instead of pretending it's the nearest one.
-- **Stubborn windows are handled.** Apps with a fixed or minimum size (System Settings, terminals on a character grid) stay on the edge you snapped them to, and the HUD tells you the app kept its own size.
+- **Arrows only move.** The window goes to that edge at the size it already is; its position along the other axis stays.
+- **Only the toggles resize.** ⌃⌥Space changes the width and ⌃⌥⇧Space the height, going up to Full and back down (⅓ → ½ → ⅔ → Full → ⅔ → …) from wherever the window is now. The Width and Height menus set a size directly. Hold a toggle to keep stepping.
+- **Middle stops are optional.** Turn them on in Settings → General and ⌃⌥→ from the left stops in the center before reaching the right (the same for the other arrows). Off by default.
+- **Resizing stays put.** A window on an edge stays on it, and any other window grows around its middle. From Full, it shrinks back to the side it came from.
+- **Center** moves the window to the middle. A maximized window comes down to ⅔ width and height first.
+- **The menu bar shows the truth.** The icon draws the focused window's real layout and updates live as you drag.
+- **Stubborn windows are handled.** Apps with a fixed or minimum size (System Settings, terminals on a character grid) stay on their edge, and the toggle turns around there.
 
 ## Default shortcuts
 
@@ -38,7 +38,8 @@ Most window managers snap every window to a fixed layout. Snaplet keeps what you
 | Snap Bottom          | ⌃⌥↓      |
 | Maximize             | ⌃⌥↩      |
 | Center               | ⌃⌥C      |
-| Toggle Snap Size     | ⌃⌥Space  |
+| Toggle Width         | ⌃⌥Space  |
+| Toggle Height        | ⌃⌥⇧Space |
 | Move to Next Display | ⌃⌥⌘→     |
 
 ## Download

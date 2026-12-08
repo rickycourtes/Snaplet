@@ -4,7 +4,7 @@ import Carbon
 // MARK: - Commands
 
 enum Command: String, CaseIterable, Codable, Identifiable {
-    case left, right, top, bottom, maximize, center, cycleSize, nextDisplay
+    case left, right, top, bottom, maximize, center, cycleSize, cycleHeight, nextDisplay
 
     var id: String { rawValue }
 
@@ -16,7 +16,8 @@ enum Command: String, CaseIterable, Codable, Identifiable {
         case .bottom: return "Snap Bottom"
         case .maximize: return "Maximize"
         case .center: return "Center"
-        case .cycleSize: return "Toggle Snap Size"
+        case .cycleSize: return "Toggle Width"
+        case .cycleHeight: return "Toggle Height"
         case .nextDisplay: return "Move to Next Display"
         }
     }
@@ -29,22 +30,15 @@ enum Command: String, CaseIterable, Codable, Identifiable {
         case .bottom: return "rectangle.bottomhalf.filled"
         case .maximize: return "rectangle.fill"
         case .center: return "rectangle.center.inset.filled"
-        case .cycleSize: return "aspectratio"
+        case .cycleSize: return "arrow.left.and.right"
+        case .cycleHeight: return "arrow.up.and.down"
         case .nextDisplay: return "display.2"
         }
     }
 
     var isSnap: Bool { [.left, .right, .top, .bottom].contains(self) }
 
-    var opposite: Command {
-        switch self {
-        case .left: return .right
-        case .right: return .left
-        case .top: return .bottom
-        case .bottom: return .top
-        default: return self
-        }
-    }
+    var shortTitle: String { title.replacingOccurrences(of: "Snap ", with: "") }
 }
 
 // MARK: - Hotkey
@@ -122,6 +116,7 @@ struct Hotkey: Codable, Equatable {
         .maximize: Hotkey(keyCode: 36, modifiers: ctrlOpt, keyLabel: "↩"),
         .center: Hotkey(keyCode: 8, modifiers: ctrlOpt, keyLabel: "C"),
         .cycleSize: Hotkey(keyCode: 49, modifiers: ctrlOpt, keyLabel: "Space"),
+        .cycleHeight: Hotkey(keyCode: 49, modifiers: ctrlOpt | UInt32(shiftKey), keyLabel: "Space"),
         .nextDisplay: Hotkey(keyCode: 124, modifiers: ctrlOpt | UInt32(cmdKey), keyLabel: "→"),
     ]
 }
@@ -140,6 +135,13 @@ enum RepeatBehavior: String, CaseIterable, Codable, Identifiable {
 }
 
 // MARK: - Settings store
+
+struct WindowShape: Equatable {
+    /// The window as a fraction of the screen (0…1, y down).
+    var frame: CGRect
+    var width: Double
+    var height: Double
+}
 
 struct SizeOption: Identifiable, Hashable {
     let value: Double
@@ -165,60 +167,60 @@ final class Settings: ObservableObject {
         sizeOptions.first { abs($0.value - size) < 0.001 }?.label ?? "\(Int(size * 100))%"
     }
 
+    /// The enabled size a window is at, if any.
+    func size(matching ratio: Double) -> Double? {
+        enabledSizes.first { abs($0 - ratio) < Layout.tolerance }
+    }
+
     private let d = UserDefaults.standard
 
     @Published var hotkeys: [Command: Hotkey] { didSet { saveHotkeys() } }
-    /// The size a directional snap actually uses: at Full it falls back to the enabled size closest to half.
-    var snapSize: Double {
-        guard currentSize >= 0.999,
-              let smaller = enabledSizes.filter({ $0 < 0.999 }).min(by: { abs($0 - 0.5) < abs($1 - 0.5) })
-        else { return currentSize }
-        return smaller
+    @Published var enabledSizes: [Double] {
+        didSet {
+            if enabledSizes.isEmpty { enabledSizes = [0.5] }
+            d.set(enabledSizes, forKey: "enabledSizes")
+        }
     }
-
-    @Published var enabledSizes: [Double] { didSet { d.set(enabledSizes, forKey: "enabledSizes"); fixCurrentSize() } }
-    @Published var currentSize: Double { didSet { d.set(currentSize, forKey: "currentSize") } }
-    /// Most recent layout (snap direction, center or maximize), so the menu bar icon matches the window it just placed.
-    @Published var lastDirection: Command { didSet { d.set(lastDirection.rawValue, forKey: "lastDirection") } }
-    /// Set while the focused window isn't in any layout: its frame as a fraction of the screen (0…1, y down).
-    @Published var freeformFrame: CGRect?
-    /// Set while the frontmost app has no window to snap, so the icon doesn't show a closed window's layout.
-    @Published var noWindow = false
-    /// Set while the focused window's size isn't one of the presets, so menus say "Custom".
-    @Published var customSize = false
+    /// The focused window as it really is, for the menu bar icon and menu; nil when there is none.
+    @Published private(set) var window: WindowShape?
+    @Published var middleStops: Bool { didSet { d.set(middleStops, forKey: "middleStops") } }
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }
+
+    func show(_ shape: WindowShape?) {
+        if window != shape { window = shape }
+    }
 
     private init() {
         if let data = d.data(forKey: "hotkeys"),
            let raw = try? JSONDecoder().decode([String: Hotkey].self, from: data) {
             var map: [Command: Hotkey] = [:]
             for (k, v) in raw { if let c = Command(rawValue: k) { map[c] = v } }
+            // Shortcuts saved before Toggle Height existed: add its default once, if the keys are free.
+            if !d.bool(forKey: "addedHeightToggle"), map[.cycleHeight] == nil,
+               let hk = Hotkey.defaults[.cycleHeight],
+               !map.values.contains(where: { $0.keyCode == hk.keyCode && $0.modifiers == hk.modifiers }) {
+                map[.cycleHeight] = hk
+            }
             hotkeys = map
         } else {
             hotkeys = Hotkey.defaults
         }
         enabledSizes = (d.array(forKey: "enabledSizes") as? [Double]) ?? [1.0 / 2.0, 2.0 / 3.0, 1.0 / 3.0, 1.0]
-        currentSize = d.object(forKey: "currentSize") as? Double ?? 0.5
-        lastDirection = Command(rawValue: d.string(forKey: "lastDirection") ?? "").flatMap { SnapIcon.supports($0) ? $0 : nil } ?? .left
+        middleStops = d.bool(forKey: "middleStops")
         gap = d.object(forKey: "gap") as? Double ?? 0
         showHUD = d.object(forKey: "showHUD") as? Bool ?? true
         repeatBehavior = RepeatBehavior(rawValue: d.string(forKey: "repeatBehavior") ?? "") ?? .moveToDisplay
-        fixCurrentSize()
+        saveHotkeys()   // didSet doesn't run from init
+        d.set(true, forKey: "addedHeightToggle")
+        if enabledSizes.isEmpty { enabledSizes = [0.5] }
     }
 
     private func saveHotkeys() {
         var raw: [String: Hotkey] = [:]
         for (k, v) in hotkeys { raw[k.rawValue] = v }
         if let data = try? JSONEncoder().encode(raw) { d.set(data, forKey: "hotkeys") }
-    }
-
-    private func fixCurrentSize() {
-        if enabledSizes.isEmpty { enabledSizes = [0.5]; return }
-        if !enabledSizes.contains(where: { abs($0 - currentSize) < 0.001 }) {
-            currentSize = enabledSizes[0]
-        }
     }
 
     /// Assign a shortcut, removing it from any other command that used the same combo.
@@ -246,32 +248,5 @@ final class Settings: ObservableObject {
             guard enabledSizes.count > 1 else { return }   // keep at least one
             enabledSizes.removeAll { abs($0 - v) < 0.001 }
         }
-    }
-
-    /// The size the toggle will switch to next.
-    /// Smallest to largest, then back to the smallest (Full → smallest preset).
-    /// Which way the size toggle is heading: up to Full, then back down to the smallest, and so on.
-    var sizeGrowing = true
-
-    var nextSize: Double { nextSize(after: currentSize) }
-
-    /// The next preset from `size` in the toggle's direction, turning around at either end.
-    /// `extra` is one more stop (a window's own custom size) between the presets.
-    func nextSize(after size: Double, extra: Double? = nil) -> Double {
-        let list = (enabledSizes + (extra.map { [$0] } ?? [])).sorted()
-        let up = list.first { $0 > size + 0.001 }, down = list.last { $0 < size - 0.001 }
-        return (sizeGrowing ? up ?? down : down ?? up) ?? list[0]
-    }
-
-    @discardableResult
-    func advanceSize() -> Double { advanceSize(from: currentSize) }
-
-    /// Step the toggle from `size` (the window's real size, which may be custom) and remember the direction.
-    @discardableResult
-    func advanceSize(from size: Double, extra: Double? = nil) -> Double {
-        let next = nextSize(after: size, extra: extra)
-        sizeGrowing = next > size
-        currentSize = next
-        return next
     }
 }

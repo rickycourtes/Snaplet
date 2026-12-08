@@ -1,46 +1,58 @@
 # Snapping
 
-Geometry lives in `rect(for:in:size:)` in `WindowManager.swift`. Use a usable area of
-x 0, y 25, width 1440, height 875 unless a test says otherwise.
+Geometry lives in `Layout` in `Layout.swift`. Use a visible area of x 0, y 25, width 1440,
+height 875 and gap 0 unless a test says otherwise.
 
-## frames
+## moving
 
-### left half with no gap
+### arrows keep the size
 
-With gap 0, snapping left at size 1/2 gives x 0, y 25, width 720, height 875.
+For every edge, `moved(_:to:)` returns a frame with the same width and height as its input.
 
-### right third with no gap
+### arrows change one axis
 
-With gap 0, snapping right at size 1/3 gives a frame whose right edge is 1440 and whose width is 480 (±1 for rounding).
+Moving left or right leaves y unchanged; moving top or bottom leaves x unchanged.
 
-### bottom quarter with no gap
+### center keeps the size
 
-With gap 0, snapping bottom at size 1/4 gives a frame whose bottom edge is 900 and whose height is 219 (±1).
+`centered` returns the same width and height, in the middle of `area`.
+
+### middle stops are off by default
+
+`Settings.middleStops` is false until turned on.
+
+### middle stop from the opposite edge
+
+`middleStop(_:toward: .right)` on a window against the left edge returns it centered horizontally, same size and y. From the center, or already on the right, it returns nil.
+
+## sizing
+
+### width toggle leaves height alone
+
+`resized(_:.width,to:anchor:)` leaves y and height unchanged; `.height` leaves x and width unchanged.
 
 ### gap between halves
 
-With gap 10, the left half and right half frames are exactly 10 points apart, and each is 10 points from the outer screen edges.
+With gap 10, a left half and a right half are exactly 10 points apart, and each is 10 points from the outer edge.
 
-### full size equals maximize
+### full fills the area
 
-With any gap, snapping in any direction at size 1.0 gives the same frame as Maximize (`usable(_:)`), within 1 point.
+`resized` to 1.0 along both axes gives `area`, within 1 point.
 
-## fixed-size windows
+### toggle goes up then back down
 
-### right snap keeps a refused width on the right edge
+From 1/3 with sizes 1/3, 1/2, 2/3 and 1.0, repeated `nextSize` steps (growing = next > current) give 1/2, 2/3, 1, 2/3, 1/2, 1/3, 1/2.
 
-When an app refuses the requested width on a right snap, the window's final origin is set so its right edge sits on the target's right edge (`anchoredOrigin`), not the target's left edge.
+### refused size turns around
 
-### toggling a fixed-width window does not advance the size
-
-When the size toggle (`cycleSize`) is used on a window whose width didn't change, `settings.currentSize` ends unchanged.
+When an app refuses the requested size, `resize` in `WindowManager.swift` points that axis's toggle the other way.
 
 ## repeat press
 
 ### moves to the adjacent display by default
 
-The default `repeatBehavior` is `moveToDisplay`. Pressing Left on a window already snapped left, with a display to the left, snaps it to the right side of that display at the same size.
+The default `repeatBehavior` is `moveToDisplay`. Pressing Left on a window already on the left edge, with a display to the left, puts it on the right edge of that display at the same size.
 
 ### stays put when there is no display that way
 
-With `moveToDisplay` and no display in that direction, a repeated snap leaves the window and `settings.currentSize` unchanged. Repeated arrow snaps never change the size; only the size toggle (`cycleSize`) does. `RepeatBehavior` has no `cycleSize` case.
+With `moveToDisplay` and no display in that direction, a repeated arrow leaves the window unchanged.

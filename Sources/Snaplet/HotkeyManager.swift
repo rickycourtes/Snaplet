@@ -15,10 +15,10 @@ final class HotkeyManager {
     private var installed = false
     private var suspended = false
     private let signature: OSType = 0x534E_504C // 'SNPL'
-    /// Steps the size toggle while its shortcut is held down.
+    /// Steps a size toggle while its shortcut is held down.
     private var repeatTimer: Timer?
     /// Commands that keep firing while held: one step at once, then after `repeatDelay`, then every `repeatInterval`.
-    private static let repeating: Set<Command> = [.cycleSize]
+    private static let repeating: Set<Command> = [.cycleSize, .cycleHeight]
     private static let repeatDelay: TimeInterval = 0.5
     private static let repeatInterval: TimeInterval = 0.4
 

@@ -1,6 +1,6 @@
 Snaplet is a macOS menu bar app in Swift that snaps the frontmost window with global
 shortcuts, through the Accessibility (AX) API. Sources are in `Sources/Snaplet/`:
-window geometry and snapping in `WindowManager.swift`, settings, commands, sizes and
+window maths in `Layout.swift`, moving and resizing windows in `WindowManager.swift`, settings, commands, sizes and
 default hotkeys in `Settings.swift`, global hotkeys in `HotkeyManager.swift`.
 
 Build with `swift build` (the app needs a GUI and Accessibility access, so don't

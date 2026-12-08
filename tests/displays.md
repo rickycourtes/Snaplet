@@ -6,11 +6,11 @@
 
 ## single display beeps
 
-With `NSScreen.screens.count == 1`, `moveToNextDisplay` calls `NSSound.beep()` and returns without calling `apply`.
+With `NSScreen.screens.count == 1`, `moveToNextDisplay` calls `NSSound.beep()` and returns without moving the window.
 
 ## free windows stay inside the destination
 
-A window that isn't snapped keeps its relative position on the next display, and its final frame lies fully inside the destination's usable area, even when the destination is smaller.
+A window keeps its size and relative position on the next display (shrinking only if it can't fit), and its final frame lies fully inside the destination's usable area, even when the destination is smaller.
 
 ## screen choice for windows spanning two displays
 

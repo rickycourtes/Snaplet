@@ -26,8 +26,7 @@ private struct ShortcutsTab: View {
                         Label {
                             Text(cmd.title)
                         } icon: {
-                            SnapIconView(command: cmd == .cycleSize ? .left : cmd,
-                                         size: cmd == .cycleSize ? settings.nextSize : settings.currentSize)
+                            SnapIconView(command: cmd, size: 0.5)
                         }
                         Spacer()
                         ShortcutRecorder(command: cmd)
@@ -107,17 +106,6 @@ private struct SizesTab: View {
 
     var body: some View {
         Form {
-            Section("Current snap size") {
-                Picker("Size", selection: $settings.currentSize) {
-                    ForEach(settings.enabledSizes, id: \.self) { v in
-                        Text(Settings.label(for: v)).tag(v)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                SizePreview(size: settings.currentSize)
-                    .frame(height: 90)
-            }
             Section {
                 ForEach(Settings.sizeOptions) { opt in
                     Toggle(isOn: Binding(
@@ -127,9 +115,9 @@ private struct SizesTab: View {
                     }
                 }
             } header: {
-                Text("Sizes the toggle cycles through")
+                Text("Sizes the toggles cycle through")
             } footer: {
-                Text("Press \(settings.hotkeys[.cycleSize]?.display ?? "the Toggle Snap Size shortcut") to switch to the next size. The frontmost window is re-snapped at the new size.")
+                Text("\(settings.hotkeys[.cycleSize]?.display ?? "Toggle Width") changes the frontmost window's width and \(settings.hotkeys[.cycleHeight]?.display ?? "Toggle Height") its height. Arrows only move it.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -149,34 +137,6 @@ struct SnapIconView: View {
     }
 }
 
-private struct SizePreview: View {
-    let size: Double
-    var body: some View {
-        HStack(spacing: 24) {
-            Spacer()
-            screen { g in
-                RoundedRectangle(cornerRadius: 3).fill(Color.accentColor)
-                    .frame(width: g.size.width * size)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            screen { g in
-                RoundedRectangle(cornerRadius: 3).fill(Color.accentColor)
-                    .frame(height: g.size.height * size)
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            Spacer()
-        }
-        .animation(.easeInOut(duration: 0.2), value: size)
-    }
-
-    private func screen<C: View>(@ViewBuilder _ content: @escaping (GeometryProxy) -> C) -> some View {
-        GeometryReader { g in content(g) }
-            .padding(4)
-            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1.5))
-            .aspectRatio(16 / 10, contentMode: .fit)
-    }
-}
-
 // MARK: - General
 
 private struct GeneralTab: View {
@@ -188,13 +148,19 @@ private struct GeneralTab: View {
 
     var body: some View {
         Form {
+            Section("Arrows") {
+                Toggle("Stop in the middle on the way across", isOn: $settings.middleStops)
+                Text("When on, a window on the left edge goes to the center first, then to the right. Up and down work the same way.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Section("When a direction is pressed again") {
                 Picker("Repeat press", selection: $settings.repeatBehavior) {
                     ForEach(RepeatBehavior.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
-                Text("Example: with a window on the left half, pressing Left again moves it to the right half of the display on your left. If there's no display that way, nothing happens. Only the Toggle Snap Size shortcut changes the size.")
+                Text("Example: with a window on the left half, pressing Left again moves it to the right half of the display on your left. If there's no display that way, nothing happens. Arrows keep the window's size; it only shrinks if it can't fit on that display.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

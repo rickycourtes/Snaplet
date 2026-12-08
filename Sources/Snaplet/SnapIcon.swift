@@ -35,7 +35,7 @@ enum SnapIcon {
             }
             return fill
         }
-        img.accessibilityDescription = "\(cmd.title) \(Settings.label(for: size))"
+        img.accessibilityDescription = cmd.title
         return img
     }
 

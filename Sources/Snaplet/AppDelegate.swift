@@ -9,21 +9,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // Menu bar icon mirrors the real layout: the last snap at the current size, or the window's
-        // actual frame when it isn't in any layout.
-        let st = Settings.shared
-        st.$currentSize.combineLatest(st.$lastDirection, st.$freeformFrame, st.$noWindow.combineLatest(st.$customSize).map(\.0))
-            .sink { [weak self] size, dir, free, noWindow in
+        // Menu bar icon mirrors the focused window's real frame.
+        Settings.shared.$window
+            .sink { [weak self] shape in
                 guard let button = self?.statusItem.button else { return }
-                if noWindow {
+                if let shape {
+                    button.image = SnapIcon.image(frame: shape.frame)
+                    button.toolTip = "Snaplet — width \(Self.name(shape.width)), height \(Self.name(shape.height))"
+                } else {
                     button.image = SnapIcon.emptyImage()
                     button.toolTip = "Snaplet — no window"
-                } else if let free {
-                    button.image = SnapIcon.image(frame: free)
-                    button.toolTip = st.customSize ? "Snaplet — custom size" : "Snaplet — snap size \(Settings.label(for: size))"
-                } else {
-                    button.image = SnapIcon.image(dir, size: size)
-                    button.toolTip = "Snaplet — snap size \(Settings.label(for: size))"
                 }
                 // Draw now, not when the main thread is next free (it may be busy resizing a window).
                 button.displayIfNeeded()
@@ -58,38 +53,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        let next = s.enabledSizes[((s.enabledSizes.firstIndex { abs($0 - s.currentSize) < 0.001 } ?? -1) + 1) % s.enabledSizes.count]
         for cmd in Command.allCases {
-            var title = cmd.title
-            if cmd.isSnap { title += " (\(s.customSize ? "Custom" : Settings.label(for: s.snapSize)))" }
-            if cmd == .cycleSize { title += " → \(Settings.label(for: next))" }
-            let item = NSMenuItem(title: title, action: #selector(runCommand(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: cmd.title, action: #selector(runCommand(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = cmd.rawValue
-            // Toggle shows the size you'll get next; snaps show the current size.
-            item.image = cmd == .cycleSize
-                ? SnapIcon.image(.left, size: next)
-                : SnapIcon.image(cmd, size: cmd.isSnap ? s.snapSize : s.currentSize)
+            item.image = SnapIcon.image(cmd, size: 0.5)
             if let hk = s.hotkeys[cmd], let key = hk.menuKeyEquivalent {
                 item.keyEquivalent = key
                 item.keyEquivalentModifierMask = hk.cocoaModifiers
             }
             menu.addItem(item)
-            if cmd == .bottom || cmd == .center { menu.addItem(.separator()) }
+            if cmd == .bottom || cmd == .center || cmd == .cycleHeight { menu.addItem(.separator()) }
         }
 
-        let sizeItem = NSMenuItem(title: "Snap Size", action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        for v in s.enabledSizes {
-            let it = NSMenuItem(title: Settings.label(for: v), action: #selector(pickSize(_:)), keyEquivalent: "")
-            it.target = self
-            it.representedObject = v
-            it.image = SnapIcon.image(.left, size: v)
-            it.state = !s.customSize && abs(v - s.currentSize) < 0.001 ? .on : .off
-            sub.addItem(it)
+        // Picking a size here resizes the focused window.
+        for (title, axis, icon, ratio) in [("Width", Layout.Axis.width, Command.left, s.window?.width),
+                                           ("Height", Layout.Axis.height, Command.top, s.window?.height)] {
+            let current = ratio.flatMap { s.size(matching: $0) }
+            let sizeItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            sizeItem.image = SnapIcon.image(icon, size: current ?? 0.5)
+            let sub = NSMenu()
+            for v in s.enabledSizes.sorted() {
+                let it = NSMenuItem(title: Settings.label(for: v),
+                                    action: axis == .width ? #selector(pickWidth(_:)) : #selector(pickHeight(_:)),
+                                    keyEquivalent: "")
+                it.target = self
+                it.representedObject = v
+                it.image = SnapIcon.image(icon, size: v)
+                it.state = current == v ? .on : .off
+                sub.addItem(it)
+            }
+            sizeItem.submenu = sub
+            menu.addItem(sizeItem)
         }
-        sizeItem.submenu = sub
-        menu.addItem(sizeItem)
 
         menu.addItem(.separator())
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
@@ -104,8 +100,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { WindowManager.shared.perform(cmd) }
     }
 
-    @objc private func pickSize(_ sender: NSMenuItem) {
-        if let v = sender.representedObject as? Double { Settings.shared.currentSize = v }
+    @objc private func pickWidth(_ sender: NSMenuItem) { pick(sender, .width) }
+    @objc private func pickHeight(_ sender: NSMenuItem) { pick(sender, .height) }
+
+    private func pick(_ sender: NSMenuItem, _ axis: Layout.Axis) {
+        guard let v = sender.representedObject as? Double else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { WindowManager.shared.setSize(v, axis) }
+    }
+
+    private static func name(_ ratio: Double) -> String {
+        Settings.shared.size(matching: ratio).map(Settings.label(for:)) ?? "Custom"
     }
 
     @objc private func openAX() {
