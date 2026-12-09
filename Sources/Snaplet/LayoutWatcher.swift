@@ -20,6 +20,8 @@ final class LayoutWatcher {
     private static let notifications = [
         kAXFocusedWindowChangedNotification,
         kAXMainWindowChangedNotification,
+        kAXWindowCreatedNotification,
+        kAXApplicationActivatedNotification,
         kAXWindowMovedNotification,
         kAXWindowResizedNotification,
     ]
@@ -37,6 +39,10 @@ final class LayoutWatcher {
     private func watch(_ app: NSRunningApplication?) {
         detach()
         scheduleSync()
+        // A freshly activated app may not report its window yet: look again shortly.
+        for delay in [0.25, 0.75] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.scheduleSync() }
+        }
         guard AXIsProcessTrusted(), let app,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
 

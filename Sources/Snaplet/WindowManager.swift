@@ -232,17 +232,70 @@ final class WindowManager {
     // MARK: Accessibility plumbing
 
     private func focusedWindow() -> AXUIElement? {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
-        // Finder reports its desktop as the focused window when no Finder window is in front;
-        // only take real windows so we don't try to snap the desktop.
-        for attr in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
-            var value: CFTypeRef?, role: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(axApp, attr as CFString, &value) == .success,
-                  let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() else { continue }
-            let win = v as! AXUIElement
-            AXUIElementCopyAttributeValue(win, kAXRoleAttribute as CFString, &role)
-            if (role as? String) == kAXWindowRole as String { return win }
+        // Ask the system-wide element first (what really has keyboard focus), then fall back to
+        // the frontmost app; either can be briefly stale or refuse to answer, so try every source.
+        var pids: [pid_t] = []
+        let system = AXUIElementCreateSystemWide()
+        var focusedApp: CFTypeRef?
+        if AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &focusedApp) == .success,
+           let v = focusedApp, CFGetTypeID(v) == AXUIElementGetTypeID() {
+            var pid: pid_t = 0
+            AXUIElementGetPid(v as! AXUIElement, &pid)
+            if pid != 0 { pids.append(pid) }
+        }
+        if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, !pids.contains(front) {
+            pids.append(front)
+        }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for pid in pids where pid != me {
+            if let win = window(ofPID: pid) { return win }
+        }
+        return nil
+    }
+
+    private func isRealWindow(_ win: AXUIElement) -> Bool {
+        var role: CFTypeRef?, minimized: CFTypeRef?
+        AXUIElementCopyAttributeValue(win, kAXRoleAttribute as CFString, &role)
+        AXUIElementCopyAttributeValue(win, kAXMinimizedAttribute as CFString, &minimized)
+        // Finder reports its desktop as a non-window; only take real windows.
+        return (role as? String) == kAXWindowRole as String && (minimized as? Bool) != true
+    }
+
+    private func window(ofPID pid: pid_t) -> AXUIElement? {
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.5)
+        for attempt in 0..<3 {
+            for attr in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+                var value: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(axApp, attr as CFString, &value) == .success,
+                      let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() else { continue }
+                let win = v as! AXUIElement
+                if isRealWindow(win) { return win }
+            }
+            // Some apps (web/Electron ones) report no focused or main window; use their front-most
+            // window from the window list instead.
+            var list: CFTypeRef?
+            if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &list) == .success,
+               let wins = list as? [AXUIElement] {
+                let real = wins.filter(isRealWindow)
+                if let top = topmostWindow(of: real, pid: pid) ?? real.first { return top }
+            }
+            if attempt < 2 { usleep(40_000) }
+        }
+        return nil
+    }
+
+    /// Of `wins`, the one highest in the on-screen stacking order for `pid`.
+    private func topmostWindow(of wins: [AXUIElement], pid: pid_t) -> AXUIElement? {
+        guard wins.count > 1,
+              let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return nil }
+        let frames = wins.map { frame(of: $0) }
+        for entry in info where (entry[kCGWindowOwnerPID as String] as? pid_t) == pid
+            && (entry[kCGWindowLayer as String] as? Int) == 0 {
+            guard let d = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let b = CGRect(dictionaryRepresentation: d) else { continue }
+            if let i = frames.firstIndex(where: { $0.map { approxEqual($0, b, tol: 4) } ?? false }) { return wins[i] }
         }
         return nil
     }
