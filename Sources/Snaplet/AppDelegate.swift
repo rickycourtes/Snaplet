@@ -38,6 +38,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Keep the icon in step with the real layout: at launch, on app/window switches and manual resizes.
         LayoutWatcher.shared.start()
+
+        UpdateChecker.shared.startAutomaticChecks()
+        // Turning the setting on checks right away (if a day has passed); turning it off hides a found update.
+        Settings.shared.$checkForUpdates
+            .dropFirst()
+            .sink { on in if on { UpdateChecker.shared.startAutomaticChecks() } }
+            .store(in: &cancellables)
     }
 
     // Rebuilt every time it opens so shortcuts, size and permission state are always current.
@@ -50,6 +57,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             warn.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
             warn.target = self
             menu.addItem(warn)
+            menu.addItem(.separator())
+        }
+
+        if s.checkForUpdates, let release = UpdateChecker.shared.available {
+            let update = NSMenuItem(title: "Update Available: Snaplet \(release.version)…", action: #selector(showUpdate), keyEquivalent: "")
+            update.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
+            update.target = self
+            menu.addItem(update)
             menu.addItem(.separator())
         }
 
@@ -91,6 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
+        let check = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        check.target = self
+        menu.addItem(check)
         menu.addItem(NSMenuItem(title: "Quit Snaplet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -110,6 +128,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private static func name(_ ratio: Double) -> String {
         Settings.shared.size(matching: ratio).map(Settings.label(for:)) ?? "Custom"
+    }
+
+    @objc private func checkForUpdates() { UpdateChecker.shared.check(userInitiated: true) }
+
+    @objc private func showUpdate() {
+        if let release = UpdateChecker.shared.available { UpdateChecker.shared.promptToDownload(release) }
     }
 
     @objc private func openAX() {

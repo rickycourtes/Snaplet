@@ -141,6 +141,7 @@ struct SnapIconView: View {
 
 private struct GeneralTab: View {
     @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var updates = UpdateChecker.shared
     @State private var trusted = AXIsProcessTrusted()
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -196,6 +197,24 @@ private struct GeneralTab: View {
                         Button("Open Settings") { Permissions.openAccessibilitySettings() }
                     }
                 }
+            }
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: $settings.checkForUpdates)
+                HStack {
+                    if let release = updates.available {
+                        Text("Snaplet \(release.version) is available (you have \(UpdateChecker.currentVersion))")
+                        Spacer()
+                        Button("Download") { NSWorkspace.shared.open(release.page) }
+                    } else {
+                        Text("Version \(UpdateChecker.currentVersion)").foregroundStyle(.secondary)
+                        Spacer()
+                        Button(updates.checking ? "Checking…" : "Check Now") { updates.check(userInitiated: true) }
+                            .disabled(updates.checking)
+                    }
+                }
+                Text("Once a day Snaplet asks GitHub whether there's a newer release. It never downloads or installs anything by itself.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

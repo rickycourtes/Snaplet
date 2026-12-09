@@ -187,6 +187,7 @@ final class Settings: ObservableObject {
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }
+    @Published var checkForUpdates: Bool { didSet { d.set(checkForUpdates, forKey: "checkForUpdates") } }
 
     func show(_ shape: WindowShape?) {
         if window != shape { window = shape }
@@ -212,6 +213,7 @@ final class Settings: ObservableObject {
         gap = d.object(forKey: "gap") as? Double ?? 0
         showHUD = d.object(forKey: "showHUD") as? Bool ?? true
         repeatBehavior = RepeatBehavior(rawValue: d.string(forKey: "repeatBehavior") ?? "") ?? .moveToDisplay
+        checkForUpdates = d.object(forKey: "checkForUpdates") as? Bool ?? true
         saveHotkeys()   // didSet doesn't run from init
         d.set(true, forKey: "addedHeightToggle")
         if enabledSizes.isEmpty { enabledSizes = [0.5] }
