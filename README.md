@@ -48,7 +48,7 @@ Most window managers snap every window to a fixed layout. Snaplet does one thing
 
 Snaplet isn't notarized, so the first time you open it macOS blocks it. Open **System Settings → Privacy & Security** and click **Open Anyway**.
 
-Snaplet checks GitHub for a newer release once a day and shows **Update Available** in its menu when there is one (turn this off in Settings → General). It never installs anything by itself: download the new zip and replace the app.
+Snaplet checks GitHub for a newer release once a day and shows **Update Available** in its menu when there is one (turn this off in Settings → General). Choose it to download the new version: Snaplet checks the download against GitHub's checksum, replaces itself and relaunches. It never installs anything without asking.
 
 ## Requirements
 

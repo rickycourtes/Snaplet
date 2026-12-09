@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if s.checkForUpdates, let release = UpdateChecker.shared.available {
-            let update = NSMenuItem(title: "Update Available: Snaplet \(release.version)…", action: #selector(showUpdate), keyEquivalent: "")
+            let installing = UpdateChecker.shared.installing
+            let title = installing ? "Installing Snaplet \(release.version)…" : "Update Available: Snaplet \(release.version)…"
+            let update = NSMenuItem(title: title, action: installing ? nil : #selector(showUpdate), keyEquivalent: "")
             update.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
             update.target = self
             menu.addItem(update)
@@ -138,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func checkForUpdates() { UpdateChecker.shared.check(userInitiated: true) }
 
     @objc private func showUpdate() {
-        if let release = UpdateChecker.shared.available { UpdateChecker.shared.promptToDownload(release) }
+        if let release = UpdateChecker.shared.available { UpdateChecker.shared.promptToInstall(release) }
     }
 
     @objc private func openAX() {

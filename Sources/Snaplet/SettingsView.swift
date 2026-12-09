@@ -204,7 +204,8 @@ private struct GeneralTab: View {
                     if let release = updates.available {
                         Text("Snaplet \(release.version) is available (you have \(UpdateChecker.currentVersion))")
                         Spacer()
-                        Button("Download") { NSWorkspace.shared.open(release.page) }
+                        Button(updates.installing ? "Installing…" : "Install") { updates.promptToInstall(release) }
+                            .disabled(updates.installing)
                     } else {
                         Text("Version \(UpdateChecker.currentVersion)").foregroundStyle(.secondary)
                         Spacer()
@@ -212,7 +213,7 @@ private struct GeneralTab: View {
                             .disabled(updates.checking)
                     }
                 }
-                Text("Once a day Snaplet asks GitHub whether there's a newer release. It never downloads or installs anything by itself.")
+                Text("Once a day Snaplet asks GitHub whether there's a newer release. It installs an update only when you click Install.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
