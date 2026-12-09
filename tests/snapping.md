@@ -17,13 +17,17 @@ Moving left or right leaves y unchanged; moving top or bottom leaves x unchanged
 
 `centered` returns the same width and height, in the middle of `area`.
 
-### middle stops are off by default
+### middle stops are on by default
 
-`Settings.middleStops` is false until turned on.
+`Settings.middleStops` is true until turned off; a saved `false` is kept.
 
 ### middle stop from the opposite edge
 
 `middleStop(_:toward: .right)` on a window against the left edge returns it centered horizontally, same size and y. From the center, or already on the right, it returns nil.
+
+### middle stops only for small windows
+
+`middleStop` returns nil for a window at 40% or more of the screen along that axis (a half-width window goes straight from left to right), and a stop for one at ⅓ width. Up and down use the height the same way.
 
 ## sizing
 

@@ -22,7 +22,7 @@ Most window managers snap every window to a fixed layout. Snaplet does one thing
 
 - **Arrows only move.** The window goes to that edge at the size it already is; its position along the other axis stays.
 - **Only the toggles resize.** ⌃⌥Space changes the width and ⌃⌥⇧Space the height, going up to Full and back down (⅓ → ½ → ⅔ → Full → ⅔ → …) from wherever the window is now. The Width and Height menus set a size directly. Hold a toggle to keep stepping.
-- **Middle stops are optional.** Turn them on in Settings → General and ⌃⌥→ from the left stops in the center before reaching the right (the same for the other arrows). Off by default.
+- **Middle stops for small windows.** A window under 40% of the screen's width stops in the center on its way across: ⌃⌥→ from the left goes to the center, then the right (the same for up and down with height). Bigger windows go straight to the other edge, so on a laptop a half-width window never stops in the middle, while on a wide monitor most windows do. Turn it off in Settings → General.
 - **Resizing stays put.** A window on an edge stays on it, and any other window grows around its middle. From Full, it shrinks back to the side it came from.
 - **Center** moves the window to the middle. A maximized window comes down to ⅔ width and height first.
 - **The menu bar shows the truth.** The icon draws the focused window's real layout and updates live as you drag.

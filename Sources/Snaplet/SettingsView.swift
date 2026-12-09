@@ -150,7 +150,7 @@ private struct GeneralTab: View {
         Form {
             Section("Arrows") {
                 Toggle("Stop in the middle on the way across", isOn: $settings.middleStops)
-                Text("When on, a window on the left edge goes to the center first, then to the right. Up and down work the same way.")
+                Text("When on, a small window on the left edge goes to the center first, then to the right. Up and down work the same way. Windows wider (or taller) than 40% of the screen go straight across.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

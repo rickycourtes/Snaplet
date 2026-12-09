@@ -208,7 +208,7 @@ final class Settings: ObservableObject {
             hotkeys = Hotkey.defaults
         }
         enabledSizes = (d.array(forKey: "enabledSizes") as? [Double]) ?? [1.0 / 2.0, 2.0 / 3.0, 1.0 / 3.0, 1.0]
-        middleStops = d.bool(forKey: "middleStops")
+        middleStops = d.object(forKey: "middleStops") as? Bool ?? true
         gap = d.object(forKey: "gap") as? Double ?? 0
         showHUD = d.object(forKey: "showHUD") as? Bool ?? true
         repeatBehavior = RepeatBehavior(rawValue: d.string(forKey: "repeatBehavior") ?? "") ?? .moveToDisplay
