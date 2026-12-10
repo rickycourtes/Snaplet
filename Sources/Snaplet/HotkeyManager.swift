@@ -44,7 +44,9 @@ final class HotkeyManager {
 
     private func fire(_ id: UInt32) {
         guard let cmd = idToCommand[id], let key = keyCodes[cmd] else { return }
-        DispatchQueue.main.async {
+        // While a window glide is running it holds the main queue, so a press can't wait there:
+        // handle it right now (it just queues the command and cuts the glide short).
+        let handle = {
             self.stopRepeat()
             self.onCommand?(cmd)
             guard Self.repeating.contains(cmd) else { return }
@@ -64,10 +66,12 @@ final class HotkeyManager {
                 }
             }
         }
+        if WindowManager.shared.busy { handle() } else { DispatchQueue.main.async(execute: handle) }
     }
 
     private func release() {
-        DispatchQueue.main.async { self.stopRepeat() }
+        let stop = { self.stopRepeat() }
+        if WindowManager.shared.busy { stop() } else { DispatchQueue.main.async(execute: stop) }
     }
 
     private func stopRepeat() {

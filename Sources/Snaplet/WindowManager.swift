@@ -16,7 +16,35 @@ final class WindowManager {
 
     // MARK: Entry point
 
-    func perform(_ cmd: Command) {
+    func perform(_ cmd: Command) { serialized { self.run(cmd) } }
+
+    /// Commands run one at a time. One that arrives while an animation is playing is queued and
+    /// cuts that animation short, so a burst of presses never waits for each animation to finish.
+    private(set) var busy = false
+    private var queue: [() -> Void] = []
+    /// Where an interrupted animation was heading. The next command works from this stop point
+    /// (not the half-way frame the window is caught at) but animates from where the window is.
+    private var stop: (win: AXUIElement, frame: CGRect)?
+
+    /// Glides speed up with the pace of the presses: about as long as the gap since the last press,
+    /// from `minGlide` up to the full `animationDuration` for a press after a pause.
+    private var lastPress = Date.distantPast
+    private var glide = WindowManager.animationDuration
+    private static let minGlide = 0.2
+
+    private func serialized(_ work: @escaping () -> Void) {
+        let now = Date()
+        glide = min(Self.animationDuration, max(Self.minGlide, now.timeIntervalSince(lastPress) * 1.5))
+        lastPress = now
+        queue.append(work)
+        guard !busy else { return }
+        busy = true
+        while !queue.isEmpty { queue.removeFirst()() }
+        busy = false
+        stop = nil
+    }
+
+    private func run(_ cmd: Command) {
         guard let (win, frame, screen) = target() else { return }
         switch cmd {
         case .left: move(win, frame, screen, to: .left, command: cmd)
@@ -36,8 +64,10 @@ final class WindowManager {
 
     /// A size picked from the menu.
     func setSize(_ size: Double, _ axis: Layout.Axis) {
-        guard let (win, frame, screen) = target() else { return }
-        resize(win, frame, screen, axis, to: size)
+        serialized {
+            guard let (win, frame, screen) = self.target() else { return }
+            self.resize(win, frame, screen, axis, to: size)
+        }
     }
 
     private func target() -> (AXUIElement, CGRect, NSScreen)? {
@@ -49,12 +79,15 @@ final class WindowManager {
             NSSound.beep()
             return nil
         }
-        return (win, frame, screen(containing: frame))
+        var logical = frame
+        if let s = stop, CFEqual(s.win, win) { logical = s.frame }
+        stop = nil
+        return (win, logical, screen(containing: logical))
     }
 
     /// Match the menu bar icon to where the focused window really is.
     func syncFromFocusedWindow() {
-        guard AXIsProcessTrusted(),
+        guard !busy, AXIsProcessTrusted(),
               let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         // No window left (last one closed, app quit, only the desktop): show an empty screen.
@@ -319,17 +352,21 @@ final class WindowManager {
     /// Moves a window to `r`, setting its size only if `r`'s differs from `old`'s.
     private func place(_ win: AXUIElement, _ r: CGRect, from old: CGRect) -> CGRect {
         if abs(r.width - old.width) > 1 || abs(r.height - old.height) > 1 { return setFrame(win, r) }
+        var cut = false
         withoutAnimation(win) {
             // A move only changes the position, so each step is one clean update with no wobble.
-            if settings.animate { animate(win, from: frame(of: win) ?? old, to: r) }
-            setPosition(win, r.origin)
+            if settings.animate { cut = !animate(win, from: frame(of: win) ?? old, to: r) }
+            if !cut { setPosition(win, r.origin) }
         }
+        if cut { stop = (win, r); return r }
         return frame(of: win) ?? r
     }
 
     private func setFrame(_ win: AXUIElement, _ r: CGRect) -> CGRect {
+        var cut = false
         withoutAnimation(win) {
-            if settings.animate, let from = frame(of: win) { animate(win, from: from, to: r) }
+            if settings.animate, let from = frame(of: win) { cut = !animate(win, from: from, to: r) }
+            if cut { return }
             var size = r.size
             let value = AXValueCreate(.cgSize, &size)!
             // size → position → size: macOS clamps a size that would run off the screen from the old
@@ -338,6 +375,7 @@ final class WindowManager {
             setPosition(win, r.origin)
             AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, value)
         }
+        if cut { stop = (win, r); return r }
         return settledFrame(of: win, target: r)
     }
 
@@ -366,14 +404,17 @@ final class WindowManager {
     /// half-done frame in between. To keep that wobble small, each step sets only what changed, and
     /// when both changed it picks the order whose in-between frame is closest to the step's frame.
     /// Steps are paced to the display's rate so the app has a frame to redraw before the next one.
-    private func animate(_ win: AXUIElement, from a: CGRect, to b: CGRect) {
-        guard !approxEqual(a, b, tol: 2) else { return }
+    /// Returns false if a queued command cut it short.
+    @discardableResult
+    private func animate(_ win: AXUIElement, from a: CGRect, to b: CGRect) -> Bool {
+        guard !approxEqual(a, b, tol: 2) else { return true }
         let bounds = toAX(screen(containing: b).frame)
         let interval = 1.0 / 60
         let start = Date()
         var current = a
         for step in 1... {
-            let t = Date().timeIntervalSince(start) / Self.animationDuration
+            if !queue.isEmpty { return false }
+            let t = Date().timeIntervalSince(start) / glide
             if t >= 1 { break }
             let e = CGFloat(Self.ease(t))
             func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { (x + (y - x) * e).rounded() }
@@ -401,9 +442,17 @@ final class WindowManager {
             }
             current = next
 
-            let wait = start.addingTimeInterval(Double(step) * interval).timeIntervalSinceNow
-            if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+            // Wait for the next frame while serving the run loop, so a key press can queue up.
+            let due = start.addingTimeInterval(Double(step) * interval)
+            while queue.isEmpty, due.timeIntervalSinceNow > 0 {
+                // Hotkeys arrive as Carbon events, which only the app's own event loop delivers.
+                if let event = NSApp.nextEvent(matching: .any, until: due, inMode: .default, dequeue: true) {
+                    NSApp.sendEvent(event)
+                }
+                RunLoop.current.run(mode: .default, before: Date())
+            }
         }
+        return queue.isEmpty
     }
 
     private func setSize(_ win: AXUIElement, _ size: CGSize) {
@@ -445,6 +494,7 @@ final class WindowManager {
     // MARK: HUD
 
     private func finish(_ frame: CGRect, on screen: NSScreen, hud: String) {
+        guard queue.isEmpty else { return }  // a newer command is about to replace this
         show(frame, on: screen)
         guard settings.showHUD, let shape = settings.window else { return }
         HUD.shared.show(hud, image: SnapIcon.image(frame: shape.frame, canvas: SnapIcon.hudSize), on: screen)
