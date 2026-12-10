@@ -166,7 +166,10 @@ final class WindowManager {
         if !approxEqual(fixed, actual, tol: 2) { actual = place(win, fixed, from: actual) }
 
         let name = axis == .width ? "Width" : "Height"
-        finish(actual, on: screen, hud: refused ? "\(name) · app limit" : "\(name) \(Settings.label(for: size))")
+        // A refused size still went as far as the app allows toward it: say which size, and why it
+        // stopped short (Claude, for one, won't go under 400pt tall, more than ½ on a laptop screen).
+        let limit = got > wanted ? "app minimum" : "app maximum"
+        finish(actual, on: screen, hud: "\(name) \(Settings.label(for: size))" + (refused ? " · \(limit)" : ""))
     }
 
     private func rememberAnchors(_ win: AXUIElement, _ frame: CGRect, on screen: NSScreen) {
@@ -316,12 +319,17 @@ final class WindowManager {
     /// Moves a window to `r`, setting its size only if `r`'s differs from `old`'s.
     private func place(_ win: AXUIElement, _ r: CGRect, from old: CGRect) -> CGRect {
         if abs(r.width - old.width) > 1 || abs(r.height - old.height) > 1 { return setFrame(win, r) }
-        withoutAnimation(win) { setPosition(win, r.origin) }
+        withoutAnimation(win) {
+            // A move only changes the position, so each step is one clean update with no wobble.
+            if settings.animate { animate(win, from: frame(of: win) ?? old, to: r) }
+            setPosition(win, r.origin)
+        }
         return frame(of: win) ?? r
     }
 
     private func setFrame(_ win: AXUIElement, _ r: CGRect) -> CGRect {
         withoutAnimation(win) {
+            if settings.animate, let from = frame(of: win) { animate(win, from: from, to: r) }
             var size = r.size
             let value = AXValueCreate(.cgSize, &size)!
             // size → position → size: macOS clamps a size that would run off the screen from the old
@@ -331,6 +339,76 @@ final class WindowManager {
             AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, value)
         }
         return settledFrame(of: win, target: r)
+    }
+
+    /// How long a resize animates for.
+    static let animationDuration = 0.4
+
+    /// CSS `cubic-bezier(0.25, 1, 0.5, 1)`: progress (0…1) at time `t` (0…1).
+    static func ease(_ t: Double) -> Double {
+        let (x1, y1, x2, y2) = (0.25, 1.0, 0.5, 1.0)
+        func bezier(_ s: Double, _ p1: Double, _ p2: Double) -> Double {
+            3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s
+        }
+        // Find the curve parameter whose x is t (x rises monotonically, so bisection is safe), then take its y.
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<30 {
+            let mid = (lo + hi) / 2
+            if bezier(mid, x1, x2) < t { lo = mid } else { hi = mid }
+        }
+        return bezier((lo + hi) / 2, y1, y2)
+    }
+
+    /// Steps the window from `a` towards `b` along `ease`; the caller sets the exact frame after.
+    /// Time-based, so a slow app gets fewer steps but never a longer animation.
+    ///
+    /// macOS only takes a window's position and size as two separate changes, so every step shows a
+    /// half-done frame in between. To keep that wobble small, each step sets only what changed, and
+    /// when both changed it picks the order whose in-between frame is closest to the step's frame.
+    /// Steps are paced to the display's rate so the app has a frame to redraw before the next one.
+    private func animate(_ win: AXUIElement, from a: CGRect, to b: CGRect) {
+        guard !approxEqual(a, b, tol: 2) else { return }
+        let bounds = toAX(screen(containing: b).frame)
+        let interval = 1.0 / 60
+        let start = Date()
+        var current = a
+        for step in 1... {
+            let t = Date().timeIntervalSince(start) / Self.animationDuration
+            if t >= 1 { break }
+            let e = CGFloat(Self.ease(t))
+            func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { (x + (y - x) * e).rounded() }
+            let next = CGRect(x: mix(a.minX, b.minX), y: mix(a.minY, b.minY),
+                              width: mix(a.width, b.width), height: mix(a.height, b.height))
+            let moves = next.origin != current.origin, resizes = next.size != current.size
+
+            if moves && resizes {
+                // In-between frames: moved but old size, or resized but old position.
+                let moveFirst = CGRect(origin: next.origin, size: current.size)
+                let sizeFirst = CGRect(origin: current.origin, size: next.size)
+                func off(_ r: CGRect) -> CGFloat {
+                    max(abs(r.minX - next.minX), abs(r.maxX - next.maxX), abs(r.minY - next.minY), abs(r.maxY - next.maxY))
+                }
+                // Resizing first from the old position may run off the screen, where macOS clamps it.
+                if bounds.contains(sizeFirst), off(sizeFirst) < off(moveFirst) {
+                    setSize(win, next.size); setPosition(win, next.origin)
+                } else {
+                    setPosition(win, next.origin); setSize(win, next.size)
+                }
+            } else if moves {
+                setPosition(win, next.origin)
+            } else if resizes {
+                setSize(win, next.size)
+            }
+            current = next
+
+            let wait = start.addingTimeInterval(Double(step) * interval).timeIntervalSinceNow
+            if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+        }
+    }
+
+    private func setSize(_ win: AXUIElement, _ size: CGSize) {
+        var s = size
+        AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &s)!)
     }
 
     private func setPosition(_ win: AXUIElement, _ origin: CGPoint) {

@@ -172,6 +172,7 @@ private struct GeneralTab: View {
                     Text("\(Int(settings.gap)) pt").monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
                 Toggle("Show on-screen indicator", isOn: $settings.showHUD)
+                Toggle("Animate moving and resizing", isOn: $settings.animate)
             }
             Section("System") {
                 Toggle("Launch at login", isOn: Binding(

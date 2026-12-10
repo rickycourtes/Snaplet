@@ -15,3 +15,7 @@ Every shortcut in the README's "Default shortcuts" table matches `Hotkey.default
 ## gap range
 
 The Settings UI limits the gap to 0–40 pt, as the README says.
+
+## animation is on by default
+
+`Settings.animate` (saved as `animateResize`) is true until turned off; a saved `false` is kept.

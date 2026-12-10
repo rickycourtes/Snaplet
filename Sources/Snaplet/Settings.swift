@@ -186,6 +186,7 @@ final class Settings: ObservableObject {
     @Published var middleStops: Bool { didSet { d.set(middleStops, forKey: "middleStops") } }
     @Published var gap: Double { didSet { d.set(gap, forKey: "gap") } }
     @Published var showHUD: Bool { didSet { d.set(showHUD, forKey: "showHUD") } }
+    @Published var animate: Bool { didSet { d.set(animate, forKey: "animateResize") } }
     @Published var repeatBehavior: RepeatBehavior { didSet { d.set(repeatBehavior.rawValue, forKey: "repeatBehavior") } }
     @Published var checkForUpdates: Bool { didSet { d.set(checkForUpdates, forKey: "checkForUpdates") } }
 
@@ -212,6 +213,7 @@ final class Settings: ObservableObject {
         middleStops = d.object(forKey: "middleStops") as? Bool ?? true
         gap = d.object(forKey: "gap") as? Double ?? 0
         showHUD = d.object(forKey: "showHUD") as? Bool ?? true
+        animate = d.object(forKey: "animateResize") as? Bool ?? true
         repeatBehavior = RepeatBehavior(rawValue: d.string(forKey: "repeatBehavior") ?? "") ?? .moveToDisplay
         checkForUpdates = d.object(forKey: "checkForUpdates") as? Bool ?? true
         saveHotkeys()   // didSet doesn't run from init
