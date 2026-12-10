@@ -87,9 +87,15 @@ final class WindowManager {
 
     /// Match the menu bar icon to where the focused window really is.
     func syncFromFocusedWindow() {
-        guard !busy, AXIsProcessTrusted(),
+        guard !busy else { return }
+        // Without permission, or with Snaplet itself in front, there is no window to act on.
+        guard AXIsProcessTrusted(),
               let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            LayoutWatcher.shared.watchWindow(nil)
+            settings.show(nil)
+            return
+        }
         // No window left (last one closed, app quit, only the desktop): show an empty screen.
         guard let win = focusedWindow(), let frame = frame(of: win) else {
             LayoutWatcher.shared.watchWindow(nil)
@@ -302,7 +308,25 @@ final class WindowManager {
         AXUIElementCopyAttributeValue(win, kAXRoleAttribute as CFString, &role)
         AXUIElementCopyAttributeValue(win, kAXMinimizedAttribute as CFString, &minimized)
         // Finder reports its desktop as a non-window; only take real windows.
-        return (role as? String) == kAXWindowRole as String && (minimized as? Bool) != true
+        guard (role as? String) == kAXWindowRole as String, (minimized as? Bool) != true else { return false }
+        return isOnScreen(win)
+    }
+
+    /// A window that is hidden, minimized to the Dock or on another Space isn't on screen, so it is no
+    /// window to act on, even if the app still lists it.
+    private func isOnScreen(_ win: AXUIElement) -> Bool {
+        var pid: pid_t = 0
+        AXUIElementGetPid(win, &pid)
+        guard let f = frame(of: win), f.width > 1, f.height > 1,
+              let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return true }
+        return info.contains { e in
+            guard (e[kCGWindowOwnerPID as String] as? pid_t) == pid,
+                  (e[kCGWindowLayer as String] as? Int) == 0,
+                  let d = e[kCGWindowBounds as String] as? NSDictionary,
+                  let b = CGRect(dictionaryRepresentation: d) else { return false }
+            return approxEqual(f, b, tol: 4)
+        }
     }
 
     private func window(ofPID pid: pid_t) -> AXUIElement? {

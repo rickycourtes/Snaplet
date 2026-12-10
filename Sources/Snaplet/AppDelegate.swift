@@ -50,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Rebuilt every time it opens so shortcuts, size and permission state are always current.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        // Never trust a stale icon state: re-read the focused window as the menu opens.
+        WindowManager.shared.syncFromFocusedWindow()
         let s = Settings.shared
         let trusted = AXIsProcessTrusted()
         // Window commands have nothing to act on without a focused window: grey them out.
