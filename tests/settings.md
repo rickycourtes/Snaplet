@@ -10,7 +10,7 @@ Disabling sizes through `setSize(_:enabled:)` can never leave `enabledSizes` emp
 
 ## default shortcuts match the README
 
-Every shortcut in the README's "Default shortcuts" table matches `Hotkey.defaults` (key and modifiers), and every command in `Hotkey.defaults` appears in that table.
+Every shortcut in the README's "Commands" table matches `Hotkey.defaults` (key and modifiers), and every command in `Hotkey.defaults` appears in that table.
 
 ## gap range
 

@@ -29,19 +29,35 @@ Most window managers snap every window to a fixed layout. Snaplet does one thing
 - **The menu bar shows the truth.** The icon draws the focused window's real layout and updates live as you drag.
 - **Stubborn windows are handled.** Apps with a fixed or minimum size (System Settings, terminals on a character grid) stay on their edge, and the toggle turns around there.
 
-## Default shortcuts
+## Commands
 
-| Action               | Shortcut |
-| -------------------- | -------- |
-| Snap Left            | ⌃⌥←      |
-| Snap Right           | ⌃⌥→      |
-| Snap Top             | ⌃⌥↑      |
-| Snap Bottom          | ⌃⌥↓      |
-| Maximize             | ⌃⌥↩      |
-| Center               | ⌃⌥C      |
-| Toggle Width         | ⌃⌥Space  |
-| Toggle Height        | ⌃⌥⇧Space |
-| Move to Next Display | ⌃⌥⌘→     |
+Every command is in the menu bar menu and has a global shortcut you can change.
+
+| Command              | Default  | What it does |
+| -------------------- | -------- | ------------ |
+| Snap Left            | ⌃⌥←      | Move the window to the left edge, keeping its size |
+| Snap Right           | ⌃⌥→      | Move the window to the right edge, keeping its size |
+| Snap Top             | ⌃⌥↑      | Move the window to the top edge, keeping its size |
+| Snap Bottom          | ⌃⌥↓      | Move the window to the bottom edge, keeping its size |
+| Maximize             | ⌃⌥↩      | Fill the screen |
+| Center               | ⌃⌥C      | Move the window to the middle (a maximized window comes down to ⅔ first) |
+| Toggle Width         | ⌃⌥Space  | Step the width through your chosen sizes, up to Full and back down |
+| Toggle Height        | ⌃⌥⇧Space | Step the height the same way |
+| Move to Next Display | ⌃⌥⌘→     | Send the window to the next display, wrapping around |
+
+The **Width** and **Height** submenus set a size directly: ½, ⅔, ⅓, ¾, ¼, 60%, 40% or Full.
+
+## Settings
+
+Open **Settings…** from the menu (⌘,).
+
+- **Shortcuts**: record any key combination for each command, or restore the defaults
+- **Toggle sizes**: choose which sizes the width and height toggles cycle through
+- **Arrows**: stop in the middle on the way across for windows under 40% of the screen
+- **Repeat press**: move to the display in that direction, or do nothing
+- **Appearance**: window gap (0–40 pt), on-screen indicator, animation
+- **System**: launch at login, Accessibility permission status
+- **Updates**: automatic daily check, **Check Now** and **Install**
 
 ## Download
 
