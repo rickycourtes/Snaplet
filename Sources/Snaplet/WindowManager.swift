@@ -8,8 +8,15 @@ final class WindowManager {
 
     private var settings: Settings { .shared }
 
-    /// Which way each toggle is heading: up to the biggest size, then back down.
-    private var growing: [Layout.Axis: Bool] = [.width: true, .height: true]
+    /// Which way each window's toggle is heading (up to the biggest size, then back down), with the
+    /// size it left the window at. If the window is no longer at that size (resized by hand, maximized,
+    /// centered, or another app's window took focus) the memory is stale and the toggle starts growing.
+    /// `ratio` is the size the window really took; `logical` is the size the toggle counts it at: the one
+    /// asked for, unless the app refused it. A slow app that is still resizing when the next press comes
+    /// then can't make the toggle repeat a size.
+    private var directions: [(win: AXUIElement, axis: Layout.Axis, growing: Bool, ratio: Double, logical: Double)] = []
+    /// Bumped by every command, so a late fix-up knows whether anything has happened since.
+    private var serial = 0
     /// The edge each window last sat on, only needed once it spans a whole axis and its position
     /// no longer says which side to shrink back to.
     private var anchors: [(win: AXUIElement, axis: Layout.Axis, anchor: Layout.Anchor)] = []
@@ -33,6 +40,7 @@ final class WindowManager {
     private static let minGlide = 0.2
 
     private func serialized(_ work: @escaping () -> Void) {
+        serial += 1
         let now = Date()
         glide = min(Self.animationDuration, max(Self.minGlide, now.timeIntervalSince(lastPress) * 1.5))
         lastPress = now
@@ -175,14 +183,19 @@ final class WindowManager {
 
     private func toggle(_ win: AXUIElement, _ frame: CGRect, _ screen: NSScreen, _ axis: Layout.Axis) {
         let current = layout(screen).ratio(frame, axis)
-        let next = Layout.nextSize(after: current, in: settings.enabledSizes, growing: growing[axis] ?? true)
-        growing[axis] = next > current
-        resize(win, frame, screen, axis, to: next)
+        var growing = true, logical = current
+        if let d = directions.first(where: { CFEqual($0.win, win) && $0.axis == axis }),
+           abs(d.ratio - current) < Layout.tolerance || abs(d.logical - current) < Layout.tolerance {
+            growing = d.growing
+            logical = d.logical
+        }
+        let next = Layout.nextSize(after: logical, in: settings.enabledSizes, growing: growing)
+        resize(win, frame, screen, axis, to: next, from: logical)
     }
 
-    private func resize(_ win: AXUIElement, _ frame: CGRect, _ screen: NSScreen, _ axis: Layout.Axis, to size: Double) {
+    private func resize(_ win: AXUIElement, _ frame: CGRect, _ screen: NSScreen, _ axis: Layout.Axis, to size: Double, from logical: Double? = nil) {
         let l = layout(screen)
-        let current = l.ratio(frame, axis)
+        let current = logical ?? l.ratio(frame, axis)
         let anchor: Layout.Anchor
         if let seen = l.anchor(frame, axis) {
             anchor = seen
@@ -198,17 +211,46 @@ final class WindowManager {
         // Apps with a fixed or minimum size refuse part of it: keep the window on its edge at the
         // size it accepted, and head the other way on the next press.
         let refused = abs(got - wanted) > max(12, wanted * 0.02)
-        if refused { growing[axis] = !(size > current) }
+        let heading = refused ? !(size > current) : size > current
         let o = l.origin(length: got, anchor: anchor, old: target, axis)
         var fixed = actual
         if axis == .width { fixed.origin.x = o } else { fixed.origin.y = o }
         if !approxEqual(fixed, actual, tol: 2) { actual = place(win, fixed, from: actual) }
+
+        directions.removeAll { CFEqual($0.win, win) && $0.axis == axis }
+        let took = l.ratio(actual, axis)
+        directions.append((win, axis, heading, took, refused ? took : size))
+        if directions.count > 60 { directions.removeFirst() }
 
         let name = axis == .width ? "Width" : "Height"
         // A refused size still went as far as the app allows toward it: say which size, and why it
         // stopped short (Claude, for one, won't go under 400pt tall, more than ½ on a laptop screen).
         let limit = got > wanted ? "app minimum" : "app maximum"
         finish(actual, on: screen, hud: "\(name) \(Settings.label(for: size))" + (refused ? " · \(limit)" : ""))
+        reconcile(win, axis, anchor: anchor, on: screen, last: actual)
+    }
+
+    /// Some apps (Electron ones) change their own size a moment after being set, or settle on one later
+    /// than we waited for. Shortly after a resize, if the window's length changed on its own and nothing
+    /// else has happened, put it back against the edge (or midpoint) it was resized from.
+    private func reconcile(_ win: AXUIElement, _ axis: Layout.Axis, anchor: Layout.Anchor, on screen: NSScreen, last: CGRect) {
+        let mine = serial
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, self.serial == mine, !self.busy, self.queue.isEmpty,
+                  let now = self.frame(of: win) else { return }
+            let then = axis == .width ? last.width : last.height
+            let length = axis == .width ? now.width : now.height
+            guard abs(length - then) > 4 else { return }
+            let l = self.layout(screen)
+            var fixed = now
+            let o = l.origin(length: length, anchor: anchor, old: last, axis)
+            if axis == .width { fixed.origin.x = o } else { fixed.origin.y = o }
+            self.withoutAnimation(win) { if !self.approxEqual(fixed, now, tol: 2) { self.setPosition(win, fixed.origin) } }
+            if let i = self.directions.firstIndex(where: { CFEqual($0.win, win) && $0.axis == axis }) {
+                self.directions[i].ratio = l.ratio(fixed, axis)
+            }
+            self.syncFromFocusedWindow()
+        }
     }
 
     private func rememberAnchors(_ win: AXUIElement, _ frame: CGRect, on screen: NSScreen) {
@@ -434,6 +476,8 @@ final class WindowManager {
         withoutAnimation(win) {
             if settings.animate, let from = frame(of: win) { cut = !animate(win, from: from, to: r) }
             if cut { return }
+            // Already exactly there (the animation got it): setting it again only makes some apps re-layout.
+            if let f = frame(of: win), approxEqual(f, r, tol: 1) { return }
             var size = r.size
             let value = AXValueCreate(.cgSize, &size)!
             // size → position → size: macOS clamps a size that would run off the screen from the old

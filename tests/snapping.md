@@ -47,6 +47,18 @@ With gap 10, a left half and a right half are exactly 10 points apart, and each 
 
 From 1/3 with sizes 1/3, 1/2, 2/3 and 1.0, repeated `nextSize` steps (growing = next > current) give 1/2, 2/3, 1, 2/3, 1/2, 1/3, 1/2.
 
+### toggle direction is per window
+
+`WindowManager` remembers the toggle direction and last size for each window and axis. A window that is no longer at that size (resized by hand, maximized, centered) starts growing again, and another window's presses never change it.
+
+### toggle never repeats a size
+
+A press that comes while an app is still resizing counts the window at the size last asked for (or the size an app actually took, if it refused), so the next press moves on to a different size.
+
+### late resizes are re-anchored
+
+If an app changes a window's length by itself within 0.6 s of a resize and no other command ran, the window is moved back against the edge or midpoint it was resized from.
+
 ### refused size turns around
 
 When an app refuses the requested size, `resize` in `WindowManager.swift` points that axis's toggle the other way.
