@@ -335,13 +335,23 @@ final class WindowManager {
         return isOnScreen(win)
     }
 
+    /// A screen's frame in the Accessibility coordinate space (origin top-left of the main screen).
+    private func screenFrameTopLeft(_ s: NSScreen) -> CGRect {
+        let main = NSScreen.screens.first?.frame.height ?? s.frame.height
+        return CGRect(x: s.frame.minX, y: main - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+    }
+
     /// A window that is hidden, minimized to the Dock or on another Space isn't on screen, so it is no
     /// window to act on, even if the app still lists it.
     private func isOnScreen(_ win: AXUIElement) -> Bool {
         var pid: pid_t = 0
         AXUIElementGetPid(win, &pid)
-        guard let f = frame(of: win), f.width > 1, f.height > 1,
-              let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        guard let f = frame(of: win), f.width > 1, f.height > 1 else { return true }
+        // Hidden windows (click the wallpaper to reveal the desktop) slide off, leaving a sliver on screen.
+        let screens = NSScreen.screens.map { screenFrameTopLeft($0) }
+        let visible = screens.map { $0.intersection(f) }.filter { !$0.isNull }.reduce(0) { $0 + $1.width * $1.height }
+        if !screens.isEmpty, visible < f.width * f.height * 0.5 { return false }
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return true }
         return info.contains { e in
             guard (e[kCGWindowOwnerPID as String] as? pid_t) == pid,

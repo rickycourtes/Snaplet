@@ -34,6 +34,8 @@ final class LayoutWatcher {
             self?.watch(app)
         }
         watch(NSWorkspace.shared.frontmostApplication)
+        // Windows hidden or restored (click the wallpaper) and similar changes send no notification.
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.scheduleSync() }
     }
 
     private func watch(_ app: NSRunningApplication?) {
