@@ -15,8 +15,7 @@ final class WindowManager {
     /// asked for, unless the app refused it. A slow app that is still resizing when the next press comes
     /// then can't make the toggle repeat a size.
     private var directions: [(win: AXUIElement, axis: Layout.Axis, growing: Bool, ratio: Double, logical: Double)] = []
-    /// Bumped by every command, so a late fix-up knows whether anything has happened since.
-    private var serial = 0
+
     /// The edge each window last sat on, only needed once it spans a whole axis and its position
     /// no longer says which side to shrink back to.
     private var anchors: [(win: AXUIElement, axis: Layout.Axis, anchor: Layout.Anchor)] = []
@@ -40,7 +39,6 @@ final class WindowManager {
     private static let minGlide = 0.2
 
     private func serialized(_ work: @escaping () -> Void) {
-        serial += 1
         let now = Date()
         glide = min(Self.animationDuration, max(Self.minGlide, now.timeIntervalSince(lastPress) * 1.5))
         lastPress = now
@@ -227,30 +225,6 @@ final class WindowManager {
         // stopped short (Claude, for one, won't go under 400pt tall, more than ½ on a laptop screen).
         let limit = got > wanted ? "app minimum" : "app maximum"
         finish(actual, on: screen, hud: "\(name) \(Settings.label(for: size))" + (refused ? " · \(limit)" : ""))
-        reconcile(win, axis, anchor: anchor, on: screen, last: actual)
-    }
-
-    /// Some apps (Electron ones) change their own size a moment after being set, or settle on one later
-    /// than we waited for. Shortly after a resize, if the window's length changed on its own and nothing
-    /// else has happened, put it back against the edge (or midpoint) it was resized from.
-    private func reconcile(_ win: AXUIElement, _ axis: Layout.Axis, anchor: Layout.Anchor, on screen: NSScreen, last: CGRect) {
-        let mine = serial
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, self.serial == mine, !self.busy, self.queue.isEmpty,
-                  let now = self.frame(of: win) else { return }
-            let then = axis == .width ? last.width : last.height
-            let length = axis == .width ? now.width : now.height
-            guard abs(length - then) > 4 else { return }
-            let l = self.layout(screen)
-            var fixed = now
-            let o = l.origin(length: length, anchor: anchor, old: last, axis)
-            if axis == .width { fixed.origin.x = o } else { fixed.origin.y = o }
-            self.withoutAnimation(win) { if !self.approxEqual(fixed, now, tol: 2) { self.setPosition(win, fixed.origin) } }
-            if let i = self.directions.firstIndex(where: { CFEqual($0.win, win) && $0.axis == axis }) {
-                self.directions[i].ratio = l.ratio(fixed, axis)
-            }
-            self.syncFromFocusedWindow()
-        }
     }
 
     private func rememberAnchors(_ win: AXUIElement, _ frame: CGRect, on screen: NSScreen) {
@@ -590,14 +564,27 @@ final class WindowManager {
         if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) }
     }
 
-    /// Some apps (Electron ones like Slack or Claude) resize a moment after being asked. Wait briefly
-    /// for the frame to reach the target before judging, or a size they do accept looks refused.
+    /// Some apps (Electron ones like Slack or Claude) apply a resize a moment after being asked, and a
+    /// burst of presses can leave them still catching up. Wait until the window has stopped changing,
+    /// asking once more if it stopped somewhere other than the target, so the frame we judge (and the
+    /// window the user is left with) is the final one, not a half-way frame the app then moves on from.
     private func settledFrame(of win: AXUIElement, target r: CGRect) -> CGRect {
         var actual = frame(of: win) ?? r
-        let deadline = Date().addingTimeInterval(0.2)
-        while !approxEqual(actual, r, tol: 4), Date() < deadline {
-            usleep(15_000)
-            actual = frame(of: win) ?? r
+        let deadline = Date().addingTimeInterval(0.8)
+        var still = 0, asked = false
+        while Date() < deadline {
+            if approxEqual(actual, r, tol: 2) && still >= 1 { break }
+            usleep(30_000)
+            let now = frame(of: win) ?? actual
+            still = approxEqual(now, actual, tol: 1) ? still + 1 : 0
+            actual = now
+            if still >= 3, !approxEqual(actual, r, tol: 4) {
+                if asked { break }   // it settled on its own size: the app's limit
+                asked = true
+                still = 0
+                setSize(win, r.size); setPosition(win, r.origin); setSize(win, r.size)
+                actual = frame(of: win) ?? actual
+            }
         }
         return actual
     }

@@ -55,9 +55,9 @@ From 1/3 with sizes 1/3, 1/2, 2/3 and 1.0, repeated `nextSize` steps (growing = 
 
 A press that comes while an app is still resizing counts the window at the size last asked for (or the size an app actually took, if it refused), so the next press moves on to a different size.
 
-### late resizes are re-anchored
+### resizes settle before they are judged
 
-If an app changes a window's length by itself within 0.6 s of a resize and no other command ran, the window is moved back against the edge or midpoint it was resized from.
+After the last press, `settledFrame` waits until the window stops changing (up to 0.8 s), asking once more if it stopped off target, so an app that is still catching up is never left resizing after Snaplet has finished.
 
 ### refused size turns around
 
