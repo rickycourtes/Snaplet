@@ -212,7 +212,7 @@ final class Settings: ObservableObject {
         enabledSizes = (d.array(forKey: "enabledSizes") as? [Double]) ?? [1.0 / 2.0, 2.0 / 3.0, 1.0 / 3.0, 1.0]
         middleStops = d.object(forKey: "middleStops") as? Bool ?? true
         gap = d.object(forKey: "gap") as? Double ?? 0
-        showHUD = d.object(forKey: "showHUD") as? Bool ?? true
+        showHUD = d.object(forKey: "showHUD") as? Bool ?? false
         animate = d.object(forKey: "animateResize") as? Bool ?? true
         repeatBehavior = RepeatBehavior(rawValue: d.string(forKey: "repeatBehavior") ?? "") ?? .moveToDisplay
         checkForUpdates = d.object(forKey: "checkForUpdates") as? Bool ?? true

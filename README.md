@@ -12,7 +12,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 - **Repeat press**: press a snap again to move the window to the display in that direction, or do nothing
 - **Custom shortcuts**: record any key combination in Settings
 - **Window gaps**: optional spacing between windows and screen edges (0–40 pt)
-- **On-screen indicator**: a small HUD confirms each action
+- **On-screen indicator**: an optional small HUD confirms each action (off by default; turn it on in Settings → Appearance)
 - **Smooth animation**: windows glide to their new place and size (turn it off in Settings → Appearance)
 - **Menu bar icon** shows the focused window's layout at a glance
 - Launch at login
