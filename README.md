@@ -2,7 +2,9 @@
 
 A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, thirds, quarters and more, across multiple displays.
 
-<img src="assets/screenshot.webp" alt="Screenshot of Snaplet" width="720">
+<img src="assets/screenshot.webp" alt="Four windows snapped into the quarters of a screen, with 20 pt gaps between them and around the edges" width="720">
+
+*Four windows in the quarters of the screen with a 20 pt gap. Snap each one to a side, then toggle its width and height to ½.*
 
 ## Features
 
