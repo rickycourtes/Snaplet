@@ -51,12 +51,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let s = Settings.shared
+        let trusted = AXIsProcessTrusted()
+        // Window commands have nothing to act on without a focused window: grey them out.
+        let hasWindow = s.window != nil
+        menu.autoenablesItems = false
 
-        if !AXIsProcessTrusted() {
+        if !trusted {
             let warn = NSMenuItem(title: "Grant Accessibility Access…", action: #selector(openAX), keyEquivalent: "")
             warn.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
             warn.target = self
             menu.addItem(warn)
+            menu.addItem(.separator())
+        } else if !hasWindow {
+            let none = NSMenuItem(title: "No window selected", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
             menu.addItem(.separator())
         }
 
@@ -73,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for cmd in Command.allCases {
             let item = NSMenuItem(title: cmd.title, action: #selector(runCommand(_:)), keyEquivalent: "")
             item.target = self
+            item.isEnabled = hasWindow
             item.representedObject = cmd.rawValue
             item.image = SnapIcon.image(cmd, size: 0.5)
             if let hk = s.hotkeys[cmd], let key = hk.menuKeyEquivalent {
@@ -101,12 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 sub.addItem(it)
             }
             sizeItem.submenu = sub
+            sizeItem.isEnabled = hasWindow
             menu.addItem(sizeItem)
         }
 
         menu.addItem(.separator())
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
+        prefs.isEnabled = true
         menu.addItem(prefs)
         menu.addItem(.separator())
         let version = NSMenuItem(title: "Snaplet \(UpdateChecker.currentVersion)", action: nil, keyEquivalent: "")
@@ -114,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(version)
         let check = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
         check.target = self
+        check.isEnabled = true
         check.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
         menu.addItem(check)
         menu.addItem(NSMenuItem(title: "Quit Snaplet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))

@@ -268,25 +268,33 @@ final class WindowManager {
     // MARK: Accessibility plumbing
 
     private func focusedWindow() -> AXUIElement? {
-        // Ask the system-wide element first (what really has keyboard focus), then fall back to
-        // the frontmost app; either can be briefly stale or refuse to answer, so try every source.
+        // The frontmost app decides. If it answers and has no real window (Finder showing only the
+        // desktop, an app with every window closed), there is no window: don't borrow another app's.
+        // Only when it can't be asked (busy, or refusing) fall back to what the system says has focus.
         var pids: [pid_t] = []
+        if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier { pids.append(front) }
         let system = AXUIElementCreateSystemWide()
         var focusedApp: CFTypeRef?
         if AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &focusedApp) == .success,
            let v = focusedApp, CFGetTypeID(v) == AXUIElementGetTypeID() {
             var pid: pid_t = 0
             AXUIElementGetPid(v as! AXUIElement, &pid)
-            if pid != 0 { pids.append(pid) }
-        }
-        if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, !pids.contains(front) {
-            pids.append(front)
+            if pid != 0, !pids.contains(pid) { pids.append(pid) }
         }
         let me = ProcessInfo.processInfo.processIdentifier
         for pid in pids where pid != me {
             if let win = window(ofPID: pid) { return win }
+            if answers(pid) { return nil }
         }
         return nil
+    }
+
+    /// Whether the app responds to Accessibility queries at all (so "no window" can be believed).
+    private func answers(_ pid: pid_t) -> Bool {
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.5)
+        var list: CFTypeRef?
+        return AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &list) == .success
     }
 
     private func isRealWindow(_ win: AXUIElement) -> Bool {
