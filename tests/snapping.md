@@ -27,7 +27,7 @@ Moving left or right leaves y unchanged; moving top or bottom leaves x unchanged
 
 ### middle stops only for small windows
 
-`middleStop` returns nil for a window at 40% or more of the screen along that axis (a half-width window goes straight from left to right), and a stop for one at ⅓ width. Up and down use the height the same way.
+`middleStop` returns nil for a window that, centered, would leave less than 20% of the screen free on each side along that axis (a 75% window goes straight from left to right), and a stop for one at ⅓ or ½ width. Up and down use the height the same way, so a window 60% of the screen tall still stops in the middle going up.
 
 ## sizing
 

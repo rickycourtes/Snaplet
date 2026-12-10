@@ -25,7 +25,7 @@ Most window managers snap every window to a fixed layout. Snaplet does one thing
 
 - **Arrows only move.** The window goes to that edge at the size it already is; its position along the other axis stays.
 - **Only the toggles resize.** ⌃⌥Space changes the width and ⌃⌥⇧Space the height, going up to Full and back down (⅓ → ½ → ⅔ → Full → ⅔ → …) from wherever the window is now. The Width and Height menus set a size directly. Hold a toggle to keep stepping.
-- **Middle stops for small windows.** A window under 40% of the screen's width stops in the center on its way across: ⌃⌥→ from the left goes to the center, then the right (the same for up and down with height). Bigger windows go straight to the other edge, so on a laptop a half-width window never stops in the middle, while on a wide monitor most windows do. Turn it off in Settings → General.
+- **Middle stops for small windows.** A window that leaves at least 20% of the screen free on each side when centered stops in the center on its way across: ⌃⌥→ from the left goes to the center, then the right (the same for up and down with height). Bigger windows go straight to the other edge. Turn it off in Settings → General.
 - **Resizing stays put.** A window on an edge stays on it, and any other window grows around its middle. From Full, it shrinks back to the side it came from.
 - **Center** moves the window to the middle. A maximized window comes down to ⅔ width and height first.
 - **The menu bar shows the truth.** The icon draws the focused window's real layout and updates live as you drag.
@@ -55,7 +55,7 @@ Open **Settings…** from the menu (⌘,).
 
 - **Shortcuts**: record any key combination for each command, or restore the defaults
 - **Toggle sizes**: choose which sizes the width and height toggles cycle through
-- **Arrows**: stop in the middle on the way across for windows under 40% of the screen
+- **Arrows**: stop in the middle on the way across for windows that leave a 20% strip on each side when centered
 - **Repeat press**: move to the display in that direction, or do nothing
 - **Appearance**: window gap (0–40 pt), on-screen indicator, animation
 - **System**: launch at login, Accessibility permission status

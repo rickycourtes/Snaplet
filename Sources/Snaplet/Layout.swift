@@ -14,9 +14,9 @@ struct Layout {
     static let tolerance = 0.03
     /// How close to an edge counts as touching it when resizing.
     static let edgeSlack: CGFloat = 24
-    /// Middle stops only for windows narrower (or shorter) than this fraction of the screen:
-    /// a half-width window centered on a laptop just leaves two useless strips.
-    static let middleStopLimit = 0.4
+    /// A middle stop only happens when the centered window leaves at least this fraction of the
+    /// screen free on each side along that axis; otherwise it just leaves two useless strips.
+    static let middleStopMinStrip: CGFloat = 0.2
 
     /// Where windows may go: the visible area inset by the gap.
     var area: CGRect { visible.insetBy(dx: gap, dy: gap) }
@@ -81,14 +81,14 @@ struct Layout {
     }
 
     /// With middle stops on, an arrow pressed from the opposite edge stops halfway first
-    /// (left → center → right, bottom → middle → top), for a window under `middleStopLimit`
-    /// of the screen along that axis. nil when this press should go to the edge.
+    /// (left → center → right, bottom → middle → top), for a window that,
+    /// centered, leaves `middleStopMinStrip` of the screen free on each side. nil when this press should go to the edge.
     func middleStop(_ f: CGRect, toward edge: Edge) -> CGRect? {
         let horizontal = edge == .left || edge == .right
         let axis: Axis = horizontal ? .width : .height
-        guard ratio(f, axis) < Self.middleStopLimit else { return nil }
         let towardStart = edge == .left || edge == .top
         let w = span(f, axis), a = span(area, axis)
+        guard (a.length - w.length) / 2 >= Self.middleStopMinStrip * span(visible, axis).length else { return nil }
         let atStart = abs(w.min - a.min) < Self.edgeSlack
         let atEnd = abs(w.min + w.length - a.min - a.length) < Self.edgeSlack
         guard towardStart ? (atEnd && !atStart) : (atStart && !atEnd) else { return nil }
