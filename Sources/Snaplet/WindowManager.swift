@@ -289,10 +289,33 @@ final class WindowManager {
         }
         let me = ProcessInfo.processInfo.processIdentifier
         for pid in pids where pid != me {
+            // Keyboard focus is the truth: if the focused element belongs to no real window (the desktop
+            // was clicked, a menu bar item is open), there is no window, whatever else the app lists.
+            switch focusedElementWindow(pid) {
+            case .window(let win): return win
+            case .none: return nil
+            case .unknown: break
+            }
             if let win = window(ofPID: pid) { return win }
             if answers(pid) { return nil }
         }
         return nil
+    }
+
+    private enum FocusWindow { case window(AXUIElement), none, unknown }
+
+    private func focusedElementWindow(_ pid: pid_t) -> FocusWindow {
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.5)
+        var el: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedUIElementAttribute as CFString, &el) == .success,
+              let e = el, CFGetTypeID(e) == AXUIElementGetTypeID() else { return .unknown }
+        var win: CFTypeRef?
+        if AXUIElementCopyAttributeValue(e as! AXUIElement, kAXWindowAttribute as CFString, &win) == .success,
+           let w = win, CFGetTypeID(w) == AXUIElementGetTypeID(), isRealWindow(w as! AXUIElement) {
+            return .window(w as! AXUIElement)
+        }
+        return .none
     }
 
     /// Whether the app responds to Accessibility queries at all (so "no window" can be believed).
@@ -332,8 +355,10 @@ final class WindowManager {
     private func window(ofPID pid: pid_t) -> AXUIElement? {
         let axApp = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(axApp, 0.5)
+        // Finder keeps a "main" window after the desktop is clicked: only its focused window counts.
+        let isFinder = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder"
         for attempt in 0..<3 {
-            for attr in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            for attr in isFinder ? [kAXFocusedWindowAttribute] : [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
                 var value: CFTypeRef?
                 guard AXUIElementCopyAttributeValue(axApp, attr as CFString, &value) == .success,
                       let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() else { continue }
@@ -343,7 +368,7 @@ final class WindowManager {
             // Some apps (web/Electron ones) report no focused or main window; use their front-most
             // window from the window list instead.
             var list: CFTypeRef?
-            if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &list) == .success,
+            if !isFinder, AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &list) == .success,
                let wins = list as? [AXUIElement] {
                 let real = wins.filter(isRealWindow)
                 if let top = topmostWindow(of: real, pid: pid) ?? real.first { return top }
