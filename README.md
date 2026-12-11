@@ -65,7 +65,7 @@ Open **Settings…** from the menu (⌘,).
 
 [Download Snaplet.zip](https://github.com/rickycourtes/Snaplet/releases/latest/download/Snaplet.zip) (macOS 13 or later), unzip it and move `Snaplet.app` to `/Applications`.
 
-Snaplet isn't notarized, so the first time you open it macOS blocks it. Open **System Settings → Privacy & Security** and click **Open Anyway**.
+Snaplet is signed and notarized by Apple, so it opens like any other app: no warnings and nothing to approve in Privacy & Security.
 
 Snaplet checks GitHub for a newer release once a day and shows **Update Available** in its menu when there is one (turn this off in Settings → General). Choose it to download the new version: Snaplet checks the download against GitHub's checksum, replaces itself and relaunches. It never installs anything without asking.
 
@@ -87,6 +87,12 @@ This builds a release binary and puts an ad-hoc signed `Snaplet.app` next to the
 Snaplet moves windows through the Accessibility API, so on first launch macOS asks you to allow it in **System Settings → Privacy & Security → Accessibility**. Global shortcuts don't need any extra permission.
 
 After a rebuild the ad-hoc signature changes, so you may need to remove and re-add Snaplet in the Accessibility list.
+
+## Releasing
+
+Maintainers: raise the version in `build.sh`, commit, then push a matching tag (`git tag v3.7 && git push origin v3.7`). The Release workflow builds, signs with the Developer ID certificate, notarizes, staples and publishes `Snaplet.zip`. To do the same locally, run `./release.sh` with `NOTARY_PROFILE` set to a profile saved by `xcrun notarytool store-credentials`.
+
+The workflow needs these repository secrets: `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`.
 
 ## License
 

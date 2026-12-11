@@ -3,3 +3,5 @@
 .swiftpm/
 Snaplet.app/
 *.xcodeproj/xcuserdata/
+Snaplet.zip
+Snaplet-notarize.zip
