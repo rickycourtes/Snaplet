@@ -1,0 +1,8 @@
+{
+  "name": "snaplet-record-loop",
+  "private": true,
+  "type": "module",
+  "description": "Records the card hover loop (assets/loop.webp). Not part of the app.",
+  "scripts": { "loop": "node record.mjs" },
+  "devDependencies": { "playwright-core": "^1.65.1", "sharp": "^0.34.5" }
+}

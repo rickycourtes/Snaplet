@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;width:1440px;height:900px;overflow:hidden}
+  body{background:radial-gradient(120% 90% at 20% 90%,#0e4f5c 0%,#0b2f45 45%,#0a1a2b 100%);font:15px/1.3 -apple-system,"SF Pro Text",system-ui,sans-serif;color:#e9e9ee;position:relative}
+  .menu{position:absolute;left:0;right:0;top:0;height:30px;background:#0a1620cc;display:flex;align-items:center;gap:22px;padding:0 32px;font-size:14.5px;z-index:50}
+  .menu b{font-weight:700} .menu .sp{flex:1}
+  .win{position:absolute;border-radius:14px;background:#252528;box-shadow:0 0 0 1px #ffffff22,0 18px 50px #0007;overflow:hidden}
+  .title{height:38px;background:#2c2c30;display:flex;align-items:center;justify-content:center;position:relative;font-weight:600;font-size:15px;color:#d8d8de;border-bottom:1px solid #00000066}
+  .tl{position:absolute;left:14px;display:flex;gap:9px}.tl i{width:13px;height:13px;border-radius:50%;display:block}
+  .body{padding:20px 28px;font:15px/21px ui-monospace,"SF Mono",Menlo,monospace;white-space:pre;color:#c9cad3}
+  .g{color:#7a7f8c}.p{color:#a6a6ff}.ok{color:#8bd48b}.kw{color:#b8a6ff}.ty{color:#ffd479}.n{color:#ffb347}
+  .notes h2{margin:8px 0 14px;font:700 21px -apple-system,system-ui,sans-serif;color:#f3f3f6}
+  .bar{height:7px;border-radius:4px;background:#ffffff14;margin:13px 0}
+  .list{padding:12px}.li{display:flex;align-items:center;gap:12px;height:30px;padding:0 12px;border-radius:7px;font-size:14.5px}.li u{width:17px;height:13px;border-radius:3px;background:#59a6f0;display:block}
+  .li.sel{background:#0a64d6}
+  .chip{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);display:flex;gap:12px;z-index:60;opacity:0}
+  .key{padding:10px 18px;border-radius:12px;background:#0b1620d9;border:1px solid #ffffff30;font:600 22px ui-monospace,"SF Mono",Menlo,monospace;color:#fff;backdrop-filter:blur(8px);box-shadow:0 10px 30px #0006}
+</style></head><body>
+<div class="menu"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span><span class="sp"></span><span id="ic">▭</span><span>Thu 10 Dec</span><span>9:41</span></div>
+
+<div class="win" id="w0"><div class="title"><span class="tl"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>snaplet — zsh</div>
+<div class="body"><span class="g">~/Snaplet main</span> <span class="p">❯</span> ./build.sh
+<span class="g">Building for production…
+[12/12] Linking Snaplet</span>
+<span class="ok">✓</span> Signed Snaplet.app
+
+<span class="g">~/Snaplet main</span> <span class="p">❯</span> open Snaplet.app
+<span class="g">~/Snaplet main</span> <span class="p">❯</span> ▮</div></div>
+
+<div class="win" id="w1"><div class="title"><span class="tl"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>Window.swift</div>
+<div class="body"><span class="kw">func</span> <span class="ty">quarter</span>(_ corner: <span class="ty">Corner</span>, gap: <span class="ty">CGFloat</span>) -> <span class="ty">CGRect</span> {
+  <span class="kw">let</span> w = (area.width - gap * <span class="n">3</span>) / <span class="n">2</span>
+  <span class="kw">let</span> h = (area.height - gap * <span class="n">3</span>) / <span class="n">2</span>
+  <span class="kw">let</span> x = area.minX + gap + (corner.isRight ? w + gap : <span class="n">0</span>)
+  <span class="kw">let</span> y = area.minY + gap + (corner.isBottom ? h + gap : <span class="n">0</span>)
+  <span class="kw">return</span> <span class="ty">CGRect</span>(x: x, y: y, width: w, height: h)
+}</div></div>
+
+<div class="win" id="w2"><div class="title"><span class="tl"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>Notes</div>
+<div class="body notes" style="white-space:normal;font-family:-apple-system,system-ui,sans-serif;padding:20px 28px"><h2>Launch checklist</h2><div class="bar" style="width:72%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:60%"></div><div style="height:14px"></div><div class="bar" style="width:80%"></div><div class="bar" style="width:66%"></div><div class="bar" style="width:52%"></div></div></div>
+
+<div class="win" id="w3"><div class="title"><span class="tl"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>Projects</div>
+<div class="list"><div class="li sel"><u></u>Snaplet</div><div class="li"><u></u>designrail</div><div class="li"><u></u>mdtest</div><div class="li"><u></u>Typewriter</div><div class="li"><u></u>Splice</div><div class="li"><u></u>Popup</div></div></div>
+
+<div class="chip" id="chip"></div>
+
+<script>
+  // seek(ms) sets every visual from the time alone.
+  const W = 760, H = 480;
+  const final = [[20,50,690,405],[730,50,690,405],[20,475,690,405],[730,475,690,405]];
+  const start = [[250,150],[330,185],[170,215],[400,120]];            // messy cascade, x,y at W×H
+  const corner = [[20,50],[660,50],[20,400],[660,400]];               // same size, at the corner
+  const keysA = [['⌃⌥←','⌃⌥↑'],['⌃⌥→','⌃⌥↑'],['⌃⌥←','⌃⌥↓'],['⌃⌥→','⌃⌥↓']];
+  const keysB = ['⌃⌥Space','⌃⌥⇧Space'];
+  const T0 = [300, 750, 1200, 1650], A = 280, B = 340;
+  const el = [...document.querySelectorAll('.win')], chip = document.getElementById('chip');
+  const ioe = x => { x = Math.min(Math.max(x,0),1); return x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2; };
+  const lerp = (a,b,k) => a+(b-a)*k;
+  window.seek = (t) => {
+    let active = -1, label = null, lt = 0;
+    el.forEach((w, i) => {
+      const a = ioe((t - T0[i]) / A), b = ioe((t - T0[i] - A) / B);
+      const x = lerp(lerp(start[i][0], corner[i][0], a), final[i][0], b);
+      const y = lerp(lerp(start[i][1], corner[i][1], a), final[i][1], b);
+      const w_ = lerp(W, final[i][2], b), h_ = lerp(H, final[i][3], b);
+      Object.assign(w.style, { left: x+'px', top: y+'px', width: w_+'px', height: h_+'px', zIndex: (t >= T0[i] && t < T0[i]+A+B+40) ? 20 : 10 - i });
+      if (t >= T0[i] && t < T0[i]+A+B+120) { active = i; lt = t - T0[i]; }
+    });
+    if (active >= 0) {
+      const keys = lt < A ? keysA[active] : keysB;
+      chip.innerHTML = keys.map(k => `<span class="key">${k}</span>`).join('');
+      const into = Math.min(lt/90,1), out = lt > A+B ? Math.max(1-(lt-A-B)/120,0) : 1;
+      chip.style.opacity = into * out;
+    } else chip.style.opacity = 0;
+  };
+  seek(0);
+</script></body></html>
