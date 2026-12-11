@@ -35,7 +35,27 @@ final class LayoutWatcher {
         }
         watch(NSWorkspace.shared.frontmostApplication)
         // Windows hidden or restored (click the wallpaper) and similar changes send no notification.
-        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.scheduleSync() }
+        let slow = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.scheduleSync() }
+        RunLoop.main.add(slow, forMode: .common)
+        // While the mouse is down on a tracked window, follow it at the display's rate. Notifications
+        // are too sparse and throttled to draw a smooth, exact picture of a drag.
+        let frame = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.dragTick() }
+        RunLoop.main.add(frame, forMode: .common)
+    }
+
+    private var dragging = false
+
+    /// True while a drag is being followed frame by frame; full syncs wait so they can't blank the icon.
+    var isFollowingDrag: Bool { dragging }
+
+    private func dragTick() {
+        let down = NSEvent.pressedMouseButtons & 1 != 0
+        if down, let win = watchedWindow, WindowManager.shared.syncFast(win) {
+            dragging = true
+        } else if dragging {
+            dragging = false
+            scheduleSync()          // mouse released: settle with a full, authoritative sync
+        }
     }
 
     private func watch(_ app: NSRunningApplication?) {
@@ -93,6 +113,7 @@ final class LayoutWatcher {
     /// Drags fire a stream of move/resize events: follow them live, at most every 50 ms,
     /// with a trailing sync so the final position always lands.
     func scheduleSync() {
+        if dragging { return }
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in
             self?.lastSync = Date()

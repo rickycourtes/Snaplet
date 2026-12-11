@@ -112,6 +112,16 @@ final class WindowManager {
         show(frame, on: screen(containing: frame))
     }
 
+    /// Cheap per-frame update while a window is being dragged: re-reads only the tracked window's frame
+    /// (no focus lookup, which can briefly come back empty mid-drag and make the icon vanish).
+    /// Returns false if the window can't be read, so the caller can fall back to a full sync.
+    @discardableResult
+    func syncFast(_ win: AXUIElement) -> Bool {
+        guard !busy, let frame = frame(of: win) else { return false }
+        show(frame, on: screen(containing: frame))
+        return true
+    }
+
     private func show(_ frame: CGRect, on screen: NSScreen) {
         let l = layout(screen), a = l.visible
         let drawn = CGRect(x: (frame.minX - a.minX) / a.width, y: (frame.minY - a.minY) / a.height,
