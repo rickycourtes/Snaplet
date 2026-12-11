@@ -44,8 +44,10 @@ enum SnapIcon {
         let img = render(canvas: canvas) { inner in
             var r = CGRect(x: inner.minX + frame.minX * inner.width, y: inner.minY + frame.minY * inner.height,
                            width: frame.width * inner.width, height: frame.height * inner.height)
-            // Keep tiny windows visible.
+            // Keep tiny windows visible, and inside the screen so they never overdraw the outline.
             r.size.width = max(r.width, 2); r.size.height = max(r.height, 2)
+            r.origin.x = min(max(r.minX, inner.minX), inner.maxX - r.width)
+            r.origin.y = min(max(r.minY, inner.minY), inner.maxY - r.height)
             return r
         }
         img.accessibilityDescription = "Window"
@@ -74,9 +76,14 @@ enum SnapIcon {
 
             let pad = lw / 2 + min(1.3 * s, 3)
             let inner = outer.insetBy(dx: pad, dy: pad)
-            let fill = makeFill(inner)
+            // Snap to the half-point grid so a drag changes whole pixels instead of shimmering anti-aliased edges.
+            func snap(_ v: CGFloat) -> CGFloat { (v * 2).rounded() / 2 }
+            var fill = makeFill(inner)
+            fill = CGRect(x: snap(fill.minX), y: snap(fill.minY), width: snap(fill.width), height: snap(fill.height))
+            guard fill.width > 0, fill.height > 0 else { return true }
             NSColor.black.setFill()
-            let r = max(0.8, radius - pad)
+            // A corner radius larger than half the shape makes tiny fills draw as glitchy blobs.
+            let r = min(max(0.8, radius - pad), fill.width / 2, fill.height / 2)
             NSBezierPath(roundedRect: fill, xRadius: r, yRadius: r).fill()
             return true
         }
