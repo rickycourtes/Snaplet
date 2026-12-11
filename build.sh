@@ -33,7 +33,13 @@ PLIST
 # Sign with a stable identity when available so macOS keeps Accessibility access across rebuilds;
 # an ad-hoc signature changes every build and makes you re-grant it.
 # To create one: a self-signed "Code Signing" certificate named "Snaplet Local Signing" in the login keychain.
-IDENTITY="${SNAPLET_SIGN_IDENTITY:-Snaplet Local Signing}"
+# Prefer the Developer ID certificate (the one releases are signed with) so a local build and a downloaded
+# update share one designated requirement; mixing identities makes macOS ask for Accessibility again.
+IDENTITY="${SNAPLET_SIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" ]]; then
+    IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)
+fi
+IDENTITY="${IDENTITY:-Snaplet Local Signing}"
 if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
     if [[ "$IDENTITY" == "Developer ID Application:"* ]]; then
         # Release signing: notarization requires the hardened runtime and a secure timestamp.
