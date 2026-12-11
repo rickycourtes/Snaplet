@@ -17,7 +17,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleName</key><string>Snaplet</string>
     <key>CFBundleDisplayName</key><string>Snaplet</string>
-    <key>CFBundleIdentifier</key><string>local.snaplet</string>
+    <key>CFBundleIdentifier</key><string>com.rickycourtes.snaplet</string>
     <key>CFBundleExecutable</key><string>Snaplet</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>

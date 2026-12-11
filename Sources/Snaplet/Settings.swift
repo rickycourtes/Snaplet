@@ -195,6 +195,13 @@ final class Settings: ObservableObject {
     }
 
     private init() {
+        // Settings saved under the bundle ID Snaplet used before 3.6 (local.snaplet): copy them over once.
+        if !d.bool(forKey: "migratedFromLocalSnaplet") {
+            for (key, value) in d.persistentDomain(forName: "local.snaplet") ?? [:] where d.object(forKey: key) == nil {
+                d.set(value, forKey: key)
+            }
+            d.set(true, forKey: "migratedFromLocalSnaplet")
+        }
         if let data = d.data(forKey: "hotkeys"),
            let raw = try? JSONDecoder().decode([String: Hotkey].self, from: data) {
             var map: [Command: Hotkey] = [:]
