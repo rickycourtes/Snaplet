@@ -90,7 +90,7 @@ After a rebuild the ad-hoc signature changes, so you may need to remove and re-a
 
 ## Releasing
 
-Maintainers: raise the version in `build.sh`, commit, then push a matching tag (`git tag v4.0 && git push origin v4.0`). The Release workflow builds, signs with the Developer ID certificate, notarizes, staples and publishes `Snaplet.dmg` (and `Snaplet.zip`, which the in-app updater downloads). To do the same locally, run `./release.sh` with `NOTARY_PROFILE` set to a profile saved by `xcrun notarytool store-credentials`.
+Maintainers: raise the version in `build.sh`, commit, then push a matching tag (`git tag v4.1 && git push origin v4.1`). The Release workflow builds, signs with the Developer ID certificate, notarizes, staples and publishes `Snaplet.dmg` (and `Snaplet.zip`, which the in-app updater downloads). To do the same locally, run `./release.sh` with `NOTARY_PROFILE` set to a profile saved by `xcrun notarytool store-credentials`.
 
 The workflow needs these repository secrets: `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`.
 
