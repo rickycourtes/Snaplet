@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds, signs (Developer ID), notarizes and staples Snaplet, and writes Snaplet.zip next to this script.
+# Builds, signs (Developer ID), notarizes and staples Snaplet, and writes Snaplet.dmg (for people) and Snaplet.zip (for the in-app updater) next to this script.
 #
 # Signing identity: $SNAPLET_SIGN_IDENTITY, or the first "Developer ID Application" certificate in the keychain.
 # Notarization credentials, either:
@@ -59,4 +59,27 @@ xcrun stapler validate "$APP"
 spctl --assess --type execute --verbose=2 "$APP"
 
 ditto -c -k --keepParent "$APP" Snaplet.zip
-echo "Ready to release: $(pwd)/Snaplet.zip (version $VERSION)"
+
+# The disk image: the app next to an Applications shortcut, signed, notarized and stapled itself.
+DMG="Snaplet.dmg"
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+ditto "$APP" "$STAGE/$APP"
+ln -s /Applications "$STAGE/Applications"
+rm -f "$DMG"
+hdiutil create -volname "Snaplet" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+codesign --force --sign "$IDENTITY" --timestamp "$DMG"
+
+echo "Submitting the disk image to Apple's notary service..."
+LOG=$(xcrun notarytool submit "$DMG" "${auth[@]}" --wait 2>&1) || { echo "$LOG" >&2; exit 1; }
+echo "$LOG"
+if ! grep -q "status: Accepted" <<<"$LOG"; then
+    ID=$(sed -n 's/^ *id: *//p' <<<"$LOG" | head -1)
+    echo "Notarization of the disk image was not accepted. Details: xcrun notarytool log $ID <credentials>" >&2
+    exit 1
+fi
+xcrun stapler staple "$DMG"
+xcrun stapler validate "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+
+echo "Ready to release: $(pwd)/Snaplet.dmg and Snaplet.zip (version $VERSION)"

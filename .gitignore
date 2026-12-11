@@ -4,4 +4,5 @@
 Snaplet.app/
 *.xcodeproj/xcuserdata/
 Snaplet.zip
+Snaplet.dmg
 Snaplet-notarize.zip
