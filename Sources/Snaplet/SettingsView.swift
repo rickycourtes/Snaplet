@@ -195,7 +195,10 @@ private struct GeneralTab: View {
                     Text(trusted ? "Accessibility access granted" : "Accessibility access needed to move windows")
                     Spacer()
                     if !trusted {
-                        Button("Open Settings") { Permissions.openAccessibilitySettings() }
+                        Button("Open Settings") {
+                            Permissions.repairAccessibility()
+                            Permissions.openAccessibilitySettings()
+                        }
                     }
                 }
             }

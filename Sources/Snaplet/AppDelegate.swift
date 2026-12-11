@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { HotkeyManager.shared.register($0) }
             .store(in: &cancellables)
 
-        if !AXIsProcessTrusted() { Permissions.promptForAccessibility() }
+        if !AXIsProcessTrusted() { Permissions.repairAccessibility() }
 
         // Keep the icon in step with the real layout: at launch, on app/window switches and manual resizes.
         LayoutWatcher.shared.start()
@@ -159,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAX() {
-        Permissions.promptForAccessibility()
+        if !AXIsProcessTrusted() { Permissions.repairAccessibility() }
         Permissions.openAccessibilitySettings()
     }
 

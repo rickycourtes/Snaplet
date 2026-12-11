@@ -610,6 +610,20 @@ final class WindowManager {
 }
 
 enum Permissions {
+    /// A grant made to an earlier build with a different signature still shows as ticked in System Settings
+    /// but no longer matches this app, so AXIsProcessTrusted() stays false. Clear that stale entry, then ask
+    /// again so macOS records one for the current signature. Only called while we are not trusted.
+    static func repairAccessibility() {
+        let reset = Process()
+        reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        reset.arguments = ["reset", "Accessibility", Bundle.main.bundleIdentifier ?? "com.rickycourtes.snaplet"]
+        reset.standardOutput = FileHandle.nullDevice
+        reset.standardError = FileHandle.nullDevice
+        try? reset.run()
+        reset.waitUntilExit()
+        promptForAccessibility()
+    }
+
     static func promptForAccessibility() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
