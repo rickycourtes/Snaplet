@@ -536,6 +536,8 @@ final class WindowManager {
                 setSize(win, next.size)
             }
             current = next
+            // The menu bar icon glides with the window.
+            show(next, on: screen(containing: next))
 
             // Wait for the next frame while serving the run loop, so a key press can queue up.
             let due = start.addingTimeInterval(Double(step) * interval)
