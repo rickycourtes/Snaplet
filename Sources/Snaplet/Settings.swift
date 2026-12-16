@@ -4,7 +4,7 @@ import Carbon
 // MARK: - Commands
 
 enum Command: String, CaseIterable, Codable, Identifiable {
-    case left, right, top, bottom, maximize, center, cycleSize, cycleHeight, nextDisplay
+    case left, right, top, bottom, maximize, center, cycleSize, cycleHeight, nextDisplay, autoArrange
 
     var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum Command: String, CaseIterable, Codable, Identifiable {
         case .cycleSize: return "Toggle Width"
         case .cycleHeight: return "Toggle Height"
         case .nextDisplay: return "Move to Next Display"
+        case .autoArrange: return "Auto Arrange"
         }
     }
 
@@ -33,6 +34,7 @@ enum Command: String, CaseIterable, Codable, Identifiable {
         case .cycleSize: return "arrow.left.and.right"
         case .cycleHeight: return "arrow.up.and.down"
         case .nextDisplay: return "display.2"
+        case .autoArrange: return "rectangle.3.group"
         }
     }
 
@@ -118,6 +120,7 @@ struct Hotkey: Codable, Equatable {
         .cycleSize: Hotkey(keyCode: 49, modifiers: ctrlOpt, keyLabel: "Space"),
         .cycleHeight: Hotkey(keyCode: 49, modifiers: ctrlOpt | UInt32(shiftKey), keyLabel: "Space"),
         .nextDisplay: Hotkey(keyCode: 124, modifiers: ctrlOpt | UInt32(cmdKey), keyLabel: "→"),
+        .autoArrange: Hotkey(keyCode: 0, modifiers: ctrlOpt, keyLabel: "A"),
     ]
 }
 
@@ -206,11 +209,12 @@ final class Settings: ObservableObject {
            let raw = try? JSONDecoder().decode([String: Hotkey].self, from: data) {
             var map: [Command: Hotkey] = [:]
             for (k, v) in raw { if let c = Command(rawValue: k) { map[c] = v } }
-            // Shortcuts saved before Toggle Height existed: add its default once, if the keys are free.
-            if !d.bool(forKey: "addedHeightToggle"), map[.cycleHeight] == nil,
-               let hk = Hotkey.defaults[.cycleHeight],
-               !map.values.contains(where: { $0.keyCode == hk.keyCode && $0.modifiers == hk.modifiers }) {
-                map[.cycleHeight] = hk
+            // Shortcuts saved before a command existed: add its default once, if the keys are free.
+            for (cmd, flag) in [(Command.cycleHeight, "addedHeightToggle"), (.autoArrange, "addedAutoArrange")] {
+                if !d.bool(forKey: flag), map[cmd] == nil, let hk = Hotkey.defaults[cmd],
+                   !map.values.contains(where: { $0.keyCode == hk.keyCode && $0.modifiers == hk.modifiers }) {
+                    map[cmd] = hk
+                }
             }
             hotkeys = map
         } else {
@@ -225,6 +229,7 @@ final class Settings: ObservableObject {
         checkForUpdates = d.object(forKey: "checkForUpdates") as? Bool ?? true
         saveHotkeys()   // didSet doesn't run from init
         d.set(true, forKey: "addedHeightToggle")
+        d.set(true, forKey: "addedAutoArrange")
         if enabledSizes.isEmpty { enabledSizes = [0.5] }
     }
 

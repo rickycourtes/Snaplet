@@ -11,6 +11,7 @@ A tiny macOS menu bar app for snapping windows with keyboard shortcuts. Halves, 
 - **Snap left, right, top or bottom**, keeping the window's size
 - **Toggle width or height** (½, ⅔, ⅓, ¾, ¼, 60%, 40%, Full). Pick which sizes the toggles cycle through, or pick one from the menu
 - **Maximize**, **center**, and **move to the next display**
+- **Auto Arrange** lays out every window on the display at once, sized around what each app allows, with the focused window in the lead spot
 - **Repeat press**: press a snap again to move the window to the display in that direction, or do nothing
 - **Custom shortcuts**: record any key combination in Settings
 - **Window gaps**: optional spacing between windows and screen edges (0–40 pt)
@@ -46,6 +47,7 @@ Every command is in the menu bar menu and has a global shortcut you can change.
 | Toggle Width         | ⌃⌥Space  | Step the width through your chosen sizes, up to Full and back down |
 | Toggle Height        | ⌃⌥⇧Space | Step the height the same way |
 | Move to Next Display | ⌃⌥⌘→     | Send the window to the next display, wrapping around |
+| Auto Arrange         | ⌃⌥A      | Resize and place all windows on the active display in one layout, the focused window first |
 
 The **Width** and **Height** submenus set a size directly: ½, ⅔, ⅓, ¾, ¼, 60%, 40% or Full.
 

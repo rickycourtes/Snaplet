@@ -20,6 +20,9 @@ final class WindowManager {
     /// no longer says which side to shrink back to.
     private var anchors: [(win: AXUIElement, axis: Layout.Axis, anchor: Layout.Anchor)] = []
 
+    /// Size limits Auto Arrange has seen each window enforce, for the next time it's arranged.
+    private var limits: [(win: AXUIElement, item: Arranger.Item)] = []
+
     // MARK: Entry point
 
     func perform(_ cmd: Command) { serialized { self.run(cmd) } }
@@ -51,6 +54,7 @@ final class WindowManager {
     }
 
     private func run(_ cmd: Command) {
+        if cmd == .autoArrange { return autoArrange() }
         guard let (win, frame, screen) = target() else { return }
         switch cmd {
         case .left: move(win, frame, screen, to: .left, command: cmd)
@@ -65,6 +69,7 @@ final class WindowManager {
         case .cycleSize: toggle(win, frame, screen, .width)
         case .cycleHeight: toggle(win, frame, screen, .height)
         case .nextDisplay: moveToNextDisplay(win, frame: frame, from: screen)
+        case .autoArrange: break
         }
     }
 
@@ -635,5 +640,184 @@ enum Permissions {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+}
+
+// MARK: - Auto Arrange
+
+extension WindowManager {
+    private struct Candidate {
+        let win: AXUIElement
+        var item: Arranger.Item
+    }
+
+    /// Lays out every window on the active display (the focused window's, or the pointer's) in one go.
+    ///
+    /// The layout is decided once and the windows glide to it once. macOS doesn't say what a window's minimum
+    /// or maximum size is, and finding out means visibly resizing it, so a limit is only learned when an app
+    /// refuses its slot, and used from the next press on.
+    func autoArrange(onlyPID: pid_t? = nil) {
+        guard AXIsProcessTrusted() else { return Permissions.promptForAccessibility() }
+        let focused = focusedWindow()
+        let screen: NSScreen
+        if let focused, let f = frame(of: focused) {
+            screen = self.screen(containing: f)
+        } else {
+            let p = NSEvent.mouseLocation
+            guard let s = NSScreen.screens.first(where: { $0.frame.contains(p) }) ?? NSScreen.main else { return }
+            screen = s
+        }
+        var found = arrangeable(on: screen, onlyPID: onlyPID)
+        guard !found.isEmpty else { return NSSound.beep() }
+        // The focused window is the main one; without one, the front-most.
+        if let focused, let i = found.firstIndex(where: { CFEqual($0.win, focused) }) {
+            found.insert(found.remove(at: i), at: 0)
+        }
+
+        let area = layout(screen).area
+        let wins = found.map(\.win)
+        var items = found.map { c -> Arranger.Item in
+            var item = c.item
+            if let known = limits.first(where: { CFEqual($0.win, c.win) }) {
+                item.minSize = known.item.minSize
+                item.maxSize = known.item.maxSize
+            }
+            return item
+        }
+        let targets = Arranger.arrange(items, in: area, gap: settings.gap)
+        let actual = setFrames(wins, targets)
+        // A glide cut short by another press says nothing about what the apps accept.
+        if queue.isEmpty {
+            Arranger.learn(&items, targets: targets, actual: actual)
+            limits.removeAll { known in wins.contains { CFEqual($0, known.win) } }
+            limits += zip(wins, items).map { ($0, $1) }
+            if limits.count > 120 { limits.removeFirst(limits.count - 120) }
+        }
+
+        // Whatever size each window ended up, center it in its slot and keep it on the screen.
+        for i in wins.indices {
+            let t = targets[i], a = actual[i]
+            var o = CGPoint(x: (t.midX - a.width / 2).rounded(), y: (t.midY - a.height / 2).rounded())
+            o.x = max(area.minX, min(o.x, area.maxX - a.width))
+            o.y = max(area.minY, min(o.y, area.maxY - a.height))
+            if abs(o.x - a.minX) > 1 || abs(o.y - a.minY) > 1 {
+                withoutAnimation(wins[i]) { setPosition(wins[i], o) }
+            }
+            forget(wins[i])
+            directions.removeAll { CFEqual($0.win, wins[i]) }
+        }
+
+        guard queue.isEmpty else { return }
+        if let focused, let f = frame(of: focused) { show(f, on: screen) }
+        if settings.showHUD {
+            let n = wins.count
+            HUD.shared.show(n == 1 ? "1 window" : "\(n) windows",
+                            image: SnapIcon.image(.autoArrange, size: 0.5, canvas: SnapIcon.hudSize), on: screen)
+        }
+    }
+
+    /// The ordinary windows visible on `screen`, front to back.
+    private func arrangeable(on screen: NSScreen, onlyPID: pid_t?) -> [Candidate] {
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        let me = ProcessInfo.processInfo.processIdentifier
+        var byPID: [pid_t: [(win: AXUIElement, frame: CGRect)]] = [:]
+        var out: [Candidate] = []
+        for entry in info where (entry[kCGWindowLayer as String] as? Int) == 0 {
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  onlyPID == nil || pid == onlyPID,
+                  (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let d = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: d),
+                  bounds.width >= 80, bounds.height >= 60 else { continue }
+            if byPID[pid] == nil { byPID[pid] = standardWindows(of: pid) }
+            // Each window on the list is matched once, so two windows with the same frame both count.
+            guard let i = byPID[pid]!.firstIndex(where: { approxEqual($0.frame, bounds, tol: 4) }) else { continue }
+            let (win, f) = byPID[pid]!.remove(at: i)
+            guard self.screen(containing: f) == screen else { continue }
+            var item = Arranger.Item(current: f)
+            var settable: DarwinBoolean = false
+            if AXUIElementIsAttributeSettable(win, kAXSizeAttribute as CFString, &settable) == .success, !settable.boolValue {
+                item.minSize = f.size
+                item.maxSize = f.size
+            }
+            out.append(Candidate(win: win, item: item))
+        }
+        return out
+    }
+
+    private func standardWindows(of pid: pid_t) -> [(win: AXUIElement, frame: CGRect)] {
+        guard let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy != .prohibited, !app.isHidden
+        else { return [] }
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.5)
+        var list: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &list) == .success,
+              let wins = list as? [AXUIElement] else { return [] }
+        return wins.compactMap { win in
+            func value(_ attr: String) -> CFTypeRef? {
+                var v: CFTypeRef?
+                AXUIElementCopyAttributeValue(win, attr as CFString, &v)
+                return v
+            }
+            // Dialogs, palettes and picture-in-picture players stay where they are, as do full-screen windows.
+            guard value(kAXRoleAttribute) as? String == kAXWindowRole as String,
+                  value(kAXSubroleAttribute) as? String == kAXStandardWindowSubrole as String,
+                  value(kAXMinimizedAttribute) as? Bool != true,
+                  value(kAXModalAttribute) as? Bool != true,
+                  value("AXFullScreen") as? Bool != true,
+                  let f = frame(of: win) else { return nil }
+            return (win, f)
+        }
+    }
+
+    /// Takes all the windows to their frames at once and returns where each really ended up.
+    /// Every window is driven from its own thread, so one slow app doesn't hold up the others.
+    private func setFrames(_ wins: [AXUIElement], _ targets: [CGRect]) -> [CGRect] {
+        let lock = NSLock()
+        var hurry = false
+        var actual = targets
+        let animated = settings.animate, duration = Self.animationDuration
+        let start = Date()
+        let group = DispatchGroup()
+        for (i, win) in wins.enumerated() {
+            let target = targets[i]
+            DispatchQueue.global(qos: .userInteractive).async(group: group) {
+                var landed = target
+                self.withoutAnimation(win) {
+                    let from = self.frame(of: win) ?? target
+                    if animated, !self.approxEqual(from, target, tol: 2) {
+                        while true {
+                            lock.lock(); let skip = hurry; lock.unlock()
+                            let t = Date().timeIntervalSince(start) / duration
+                            if t >= 1 || skip { break }
+                            let e = CGFloat(Self.ease(t))
+                            func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { (x + (y - x) * e).rounded() }
+                            self.setPosition(win, CGPoint(x: mix(from.minX, target.minX), y: mix(from.minY, target.minY)))
+                            if from.size != target.size {
+                                self.setSize(win, CGSize(width: mix(from.width, target.width), height: mix(from.height, target.height)))
+                            }
+                            usleep(12_000)
+                        }
+                    }
+                    if let f = self.frame(of: win), self.approxEqual(f, target, tol: 1) { return }
+                    self.setSize(win, target.size)
+                    self.setPosition(win, target.origin)
+                    self.setSize(win, target.size)
+                    landed = self.settledFrame(of: win, target: target)
+                }
+                lock.lock(); actual[i] = landed; lock.unlock()
+            }
+        }
+        // Keep serving events while they move: a new shortcut press cuts the glide short.
+        while group.wait(timeout: .now()) == .timedOut {
+            if !queue.isEmpty { lock.lock(); hurry = true; lock.unlock() }
+            let due = Date().addingTimeInterval(1.0 / 60)
+            if let event = NSApp.nextEvent(matching: .any, until: due, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+            RunLoop.current.run(mode: .default, before: Date())
+        }
+        return actual
     }
 }

@@ -84,7 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for cmd in Command.allCases {
             let item = NSMenuItem(title: cmd.title, action: #selector(runCommand(_:)), keyEquivalent: "")
             item.target = self
-            item.isEnabled = hasWindow
+            // Auto Arrange works on the whole display, so it doesn't need a focused window.
+            item.isEnabled = cmd == .autoArrange ? trusted : hasWindow
             item.representedObject = cmd.rawValue
             item.image = SnapIcon.image(cmd, size: 0.5)
             if let hk = s.hotkeys[cmd], let key = hk.menuKeyEquivalent {
@@ -92,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.keyEquivalentModifierMask = hk.cocoaModifiers
             }
             menu.addItem(item)
-            if cmd == .bottom || cmd == .center || cmd == .cycleHeight { menu.addItem(.separator()) }
+            if cmd == .bottom || cmd == .center || cmd == .cycleHeight || cmd == .nextDisplay { menu.addItem(.separator()) }
         }
 
         // Picking a size here resizes the focused window.
