@@ -520,26 +520,7 @@ final class WindowManager {
             func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { (x + (y - x) * e).rounded() }
             let next = CGRect(x: mix(a.minX, b.minX), y: mix(a.minY, b.minY),
                               width: mix(a.width, b.width), height: mix(a.height, b.height))
-            let moves = next.origin != current.origin, resizes = next.size != current.size
-
-            if moves && resizes {
-                // In-between frames: moved but old size, or resized but old position.
-                let moveFirst = CGRect(origin: next.origin, size: current.size)
-                let sizeFirst = CGRect(origin: current.origin, size: next.size)
-                func off(_ r: CGRect) -> CGFloat {
-                    max(abs(r.minX - next.minX), abs(r.maxX - next.maxX), abs(r.minY - next.minY), abs(r.maxY - next.maxY))
-                }
-                // Resizing first from the old position may run off the screen, where macOS clamps it.
-                if bounds.contains(sizeFirst), off(sizeFirst) < off(moveFirst) {
-                    setSize(win, next.size); setPosition(win, next.origin)
-                } else {
-                    setPosition(win, next.origin); setSize(win, next.size)
-                }
-            } else if moves {
-                setPosition(win, next.origin)
-            } else if resizes {
-                setSize(win, next.size)
-            }
+            self.step(win, from: current, to: next, within: bounds)
             current = next
             // The menu bar icon glides with the window.
             show(next, on: screen(containing: next))
@@ -557,6 +538,29 @@ final class WindowManager {
         return queue.isEmpty
     }
 
+    /// One animation step from `current` to `next`, sending only what changed.
+    private func step(_ win: AXUIElement, from current: CGRect, to next: CGRect, within bounds: CGRect) {
+        let moves = next.origin != current.origin, resizes = next.size != current.size
+        if moves && resizes {
+            // In-between frames: moved but old size, or resized but old position.
+            let moveFirst = CGRect(origin: next.origin, size: current.size)
+            let sizeFirst = CGRect(origin: current.origin, size: next.size)
+            func off(_ r: CGRect) -> CGFloat {
+                max(abs(r.minX - next.minX), abs(r.maxX - next.maxX), abs(r.minY - next.minY), abs(r.maxY - next.maxY))
+            }
+            // Resizing first from the old position may run off the screen, where macOS clamps it.
+            if bounds.contains(sizeFirst), off(sizeFirst) < off(moveFirst) {
+                setSize(win, next.size); setPosition(win, next.origin)
+            } else {
+                setPosition(win, next.origin); setSize(win, next.size)
+            }
+        } else if moves {
+            setPosition(win, next.origin)
+        } else if resizes {
+            setSize(win, next.size)
+        }
+    }
+
     private func setSize(_ win: AXUIElement, _ size: CGSize) {
         var s = size
         AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &s)!)
@@ -569,16 +573,28 @@ final class WindowManager {
 
     /// Some apps animate every AX change when "enhanced user interface" is on; turn it off briefly.
     private func withoutAnimation(_ win: AXUIElement, _ change: () -> Void) {
-        var pid: pid_t = 0
-        AXUIElementGetPid(win, &pid)
-        let app = AXUIElementCreateApplication(pid)
+        withoutAnimation([win], change)
+    }
+
+    /// The setting is per app, so it's switched once for each app around the whole change: windows of
+    /// one app moving together must not turn it back on under each other.
+    private func withoutAnimation(_ wins: [AXUIElement], _ change: () -> Void) {
         let enhanced = "AXEnhancedUserInterface" as CFString
-        var was: CFTypeRef?
-        AXUIElementCopyAttributeValue(app, enhanced, &was)
-        let restore = (was as? Bool) == true
-        if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanFalse) }
+        var pids = Set<pid_t>()
+        var restore: [AXUIElement] = []
+        for win in wins {
+            var pid: pid_t = 0
+            AXUIElementGetPid(win, &pid)
+            guard pids.insert(pid).inserted else { continue }
+            let app = AXUIElementCreateApplication(pid)
+            var was: CFTypeRef?
+            AXUIElementCopyAttributeValue(app, enhanced, &was)
+            guard (was as? Bool) == true else { continue }
+            AXUIElementSetAttributeValue(app, enhanced, kCFBooleanFalse)
+            restore.append(app)
+        }
         change()
-        if restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) }
+        for app in restore { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) }
     }
 
     /// Some apps (Electron ones like Slack or Claude) apply a resize a moment after being asked, and a
@@ -778,45 +794,50 @@ extension WindowManager {
         var hurry = false
         var actual = targets
         let animated = settings.animate, duration = Self.animationDuration
-        let start = Date()
-        let group = DispatchGroup()
-        for (i, win) in wins.enumerated() {
-            let target = targets[i]
-            DispatchQueue.global(qos: .userInteractive).async(group: group) {
-                var landed = target
-                self.withoutAnimation(win) {
+        let bounds = targets.map { toAX(screen(containing: $0).frame) }
+        withoutAnimation(wins) {
+            let group = DispatchGroup()
+            for (i, win) in wins.enumerated() {
+                let target = targets[i]
+                DispatchQueue.global(qos: .userInteractive).async(group: group) {
                     let from = self.frame(of: win) ?? target
                     if animated, !self.approxEqual(from, target, tol: 2) {
+                        let interval = 1.0 / 60
+                        // Each window's clock starts once it's ready, so setup time isn't a jump.
+                        let start = Date()
+                        var current = from
                         while true {
+                            // Wait for the next frame on a fixed clock, however long the last step took.
+                            let frames = (Date().timeIntervalSince(start) / interval).rounded(.down) + 1
+                            Thread.sleep(until: start.addingTimeInterval(frames * interval))
                             lock.lock(); let skip = hurry; lock.unlock()
                             let t = Date().timeIntervalSince(start) / duration
                             if t >= 1 || skip { break }
                             let e = CGFloat(Self.ease(t))
                             func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { (x + (y - x) * e).rounded() }
-                            self.setPosition(win, CGPoint(x: mix(from.minX, target.minX), y: mix(from.minY, target.minY)))
-                            if from.size != target.size {
-                                self.setSize(win, CGSize(width: mix(from.width, target.width), height: mix(from.height, target.height)))
-                            }
-                            usleep(12_000)
+                            let next = CGRect(x: mix(from.minX, target.minX), y: mix(from.minY, target.minY),
+                                              width: mix(from.width, target.width), height: mix(from.height, target.height))
+                            self.step(win, from: current, to: next, within: bounds[i])
+                            current = next
                         }
                     }
                     if let f = self.frame(of: win), self.approxEqual(f, target, tol: 1) { return }
                     self.setSize(win, target.size)
                     self.setPosition(win, target.origin)
                     self.setSize(win, target.size)
-                    landed = self.settledFrame(of: win, target: target)
+                    let landed = self.settledFrame(of: win, target: target)
+                    lock.lock(); actual[i] = landed; lock.unlock()
                 }
-                lock.lock(); actual[i] = landed; lock.unlock()
             }
-        }
-        // Keep serving events while they move: a new shortcut press cuts the glide short.
-        while group.wait(timeout: .now()) == .timedOut {
-            if !queue.isEmpty { lock.lock(); hurry = true; lock.unlock() }
-            let due = Date().addingTimeInterval(1.0 / 60)
-            if let event = NSApp.nextEvent(matching: .any, until: due, inMode: .default, dequeue: true) {
-                NSApp.sendEvent(event)
+            // Keep serving events while they move: a new shortcut press cuts the glide short.
+            while group.wait(timeout: .now()) == .timedOut {
+                if !queue.isEmpty { lock.lock(); hurry = true; lock.unlock() }
+                let due = Date().addingTimeInterval(1.0 / 60)
+                if let event = NSApp.nextEvent(matching: .any, until: due, inMode: .default, dequeue: true) {
+                    NSApp.sendEvent(event)
+                }
+                RunLoop.current.run(mode: .default, before: Date())
             }
-            RunLoop.current.run(mode: .default, before: Date())
         }
         return actual
     }
