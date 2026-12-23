@@ -341,6 +341,9 @@ final class WindowManager {
         var el: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXFocusedUIElementAttribute as CFString, &el) == .success,
               let e = el, CFGetTypeID(e) == AXUIElementGetTypeID() else { return .unknown }
+        // With no control focused, some apps (Minecraft and other games) report the window itself,
+        // which has no "window it belongs to" to ask for.
+        if isRealWindow(e as! AXUIElement) { return .window(e as! AXUIElement) }
         var win: CFTypeRef?
         if AXUIElementCopyAttributeValue(e as! AXUIElement, kAXWindowAttribute as CFString, &win) == .success,
            let w = win, CFGetTypeID(w) == AXUIElementGetTypeID(), isRealWindow(w as! AXUIElement) {
