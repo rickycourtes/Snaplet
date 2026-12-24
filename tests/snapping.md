@@ -63,6 +63,28 @@ After the last press, `settledFrame` waits until the window stops changing (up t
 
 When an app refuses the requested size, `resize` in `WindowManager.swift` points that axis's toggle the other way.
 
+## locked aspect ratios
+
+### height leads and width follows
+
+`Layout.fitted(1.742, in:)` with a limit of 1400×736 gives a height of 736 and a width of 1282.
+
+### width decides only when it runs out
+
+`Layout.fitted(1.742, in:)` with a limit of 800×1200 gives a width of 800 and a height of 459.
+
+### a lock is learned from the answer
+
+`Layout.lockedRatio(from:asked:got:)` for a 900×517 window asked for 1400×736 that became 1352×776 is about 1.742. It is nil when only one side changed, when the window took the size asked for, and for a terminal that ended up to 12 points short.
+
+### the glide follows the real size
+
+`glideLocked` reads the window's size back at every step and places the window by it, so a window on the right edge that refuses to get smaller never leaves that edge.
+
+### both toggles set the height
+
+In `WindowManager.swift`, `toggle` and `resize` use the height for a window with a known lock, whichever axis was asked for.
+
 ## repeat press
 
 ### moves to the adjacent display by default

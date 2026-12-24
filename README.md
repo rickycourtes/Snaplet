@@ -31,6 +31,7 @@ Most window managers snap every window to a fixed layout. Snaplet does one thing
 - **Center** moves the window to the middle. A maximized window comes down to ⅔ width and height first.
 - **The menu bar shows the truth.** The icon draws the focused window's real layout and updates live as you drag.
 - **Stubborn windows are handled.** Apps with a fixed or minimum size (System Settings, terminals on a character grid) stay on their edge, and the toggle turns around there.
+- **Locked proportions are kept.** For windows that scale as a whole (audio plug-ins, video players), the height leads and the width follows, always inside the gap. Both toggles and both menus set the height there. macOS doesn't say which windows are locked, so Snaplet learns it from the first resize.
 
 ## Commands
 

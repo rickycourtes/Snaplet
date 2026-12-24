@@ -66,6 +66,36 @@ struct Layout {
         return r
     }
 
+    // MARK: Locked aspect ratios
+
+    /// How far (as a fraction) a window's proportions can drift and still count as the same: a title bar
+    /// that doesn't scale with the rest shifts them a little between sizes.
+    static let ratioTolerance: CGFloat = 0.03
+
+    static func sameRatio(_ a: CGFloat, _ b: CGFloat, tolerance: CGFloat = ratioTolerance) -> Bool {
+        abs(a / b - 1) <= tolerance
+    }
+
+    /// The width ÷ height of a window that keeps its proportions, judged by how it answered a resize:
+    /// both sides changed, in proportion, although something else was asked for. nil if it doesn't look locked.
+    static func lockedRatio(from old: CGRect, asked: CGRect, got: CGRect) -> CGFloat? {
+        guard old.width > 0, old.height > 0, asked.height > 0, got.height > 0 else { return nil }
+        let ratio = got.width / got.height
+        guard abs(got.width - old.width) > 4, abs(got.height - old.height) > 4,
+              sameRatio(ratio, old.width / old.height) else { return nil }
+        // Close to what was asked for proves nothing, unless it's bigger: rounding to a grid only goes down.
+        let bigger = got.width > asked.width + 4 || got.height > asked.height + 4
+        return bigger || !sameRatio(ratio, asked.width / asked.height) ? ratio : nil
+    }
+
+    /// The size for a window locked to `ratio`: as tall as `limit`, with the width that follows from it.
+    /// Only when that would be too wide does the width decide instead.
+    static func fitted(_ ratio: CGFloat, in limit: CGSize) -> CGSize {
+        let width = (limit.height * ratio).rounded(.down)
+        if width <= limit.width { return CGSize(width: width, height: limit.height) }
+        return CGSize(width: limit.width, height: (limit.width / ratio).rounded(.down))
+    }
+
     enum Edge { case left, right, top, bottom }
 
     /// `f` moved against an edge. Never changes the size.
