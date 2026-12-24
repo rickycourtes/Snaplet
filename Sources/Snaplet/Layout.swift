@@ -105,10 +105,15 @@ struct Layout {
     }
 
     /// `f` carried over from this screen to `other`, in the same relative place at the same size.
-    /// Only a window too big for `other` is made smaller, to fit.
-    func transferred(_ f: CGRect, to other: Layout) -> CGRect {
+    /// Only a window too big for `other` is made smaller, to fit (keeping its shape if that is locked).
+    func transferred(_ f: CGRect, to other: Layout, lock: AspectLock? = nil) -> CGRect {
         let from = area, to = other.area
-        let w = min(f.width, to.width), h = min(f.height, to.height)
+        var w = min(f.width, to.width), h = min(f.height, to.height)
+        if let lock, w < f.width || h < f.height {
+            let size = lock.fitting(CGSize(width: w, height: h))
+            w = size.width
+            h = size.height
+        }
         func place(_ offset: CGFloat, _ free: CGFloat) -> CGFloat {
             free > 1 ? max(0, min(offset / free, 1)) : 0.5
         }
@@ -122,5 +127,55 @@ struct Layout {
         let list = sizes.sorted()
         let up = list.first { $0 > current + tolerance }, down = list.last { $0 < current - tolerance }
         return (growing ? up ?? down : down ?? up) ?? list.first ?? current
+    }
+}
+
+/// The shape of a window whose app only lets it scale as a whole (many audio apps and video players):
+/// its width always follows from its height.
+struct AspectLock {
+    /// Width over height of the part that scales.
+    let ratio: CGFloat
+    /// Height of a title bar that stays the same size while the rest scales.
+    let chrome: CGFloat
+
+    init(ratio: CGFloat, chrome: CGFloat = 0) {
+        self.ratio = ratio
+        self.chrome = chrome
+    }
+
+    /// Title bar heights to consider: none (or drawn by the app), and the standard macOS ones.
+    private static let chromes: [CGFloat] = [0, 28, 32]
+
+    /// The lock that explains a window going from size `a` to size `b`. nil if its shape changed, or if
+    /// either side hardly did, which says nothing.
+    init?(from a: CGSize, to b: CGSize) {
+        guard min(a.width, a.height, b.width, b.height) > 60,
+              abs(a.width - b.width) > 8, abs(a.height - b.height) > 8 else { return nil }
+        // Take the ratio from the bigger of the two, where rounding matters least.
+        let (big, small) = a.height > b.height ? (a, b) : (b, a)
+        let fits = Self.chromes.map { AspectLock(ratio: big.width / (big.height - $0), chrome: $0) }
+        let best = fits.min { $0.error(small) < $1.error(small) }!
+        guard best.error(small) <= 2 * max(1, best.ratio) else { return nil }
+        self = best
+    }
+
+    /// How many points wider or narrower `size` is than this shape at the same height.
+    private func error(_ size: CGSize) -> CGFloat { abs((size.height - chrome) * ratio - size.width) }
+
+    func matches(_ size: CGSize) -> Bool { error(size) <= 3 * max(1, ratio) }
+
+    /// The biggest size of this shape inside `box`. Height leads: it takes all of the box's height and
+    /// the width follows, unless that is too wide, and then the width is what fills the box.
+    func fitting(_ box: CGSize) -> CGSize {
+        let width = ((box.height - chrome) * ratio).rounded()
+        if width <= box.width { return CGSize(width: width, height: box.height) }
+        return CGSize(width: box.width, height: min(box.height, (box.width / ratio + chrome).rounded()))
+    }
+
+    /// `fitting`, in the middle of `box`.
+    func centered(in box: CGRect) -> CGRect {
+        let size = fitting(box.size)
+        return CGRect(x: (box.midX - size.width / 2).rounded(), y: (box.midY - size.height / 2).rounded(),
+                      width: size.width, height: size.height)
     }
 }

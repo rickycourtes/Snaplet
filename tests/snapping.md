@@ -63,6 +63,30 @@ After the last press, `settledFrame` waits until the window stops changing (up t
 
 When an app refuses the requested size, `resize` in `WindowManager.swift` points that axis's toggle the other way.
 
+## locked aspect ratio
+
+`AspectLock` in `Layout.swift` is the shape of a window that only scales as a whole.
+
+### height leads
+
+`fitting` a 1.5 ratio in a 1440×875 box gives the full 875 height and a width of 1313 (rounded).
+
+### a wide window fills the width instead
+
+`fitting` a 2.0 ratio in a 1440×875 box gives 1440×720, never wider than the box.
+
+### gap is respected
+
+With gap 10, `centered(in: area)` stays inside `area`, touching two opposite sides of it.
+
+### lock is learned from a resize
+
+`AspectLock(from:to:)` for 900×600 → 1200×800 has ratio 1.5; for 900×600 → 1200×600 or 1200×900 it is nil. A 28 point title bar that doesn't scale is recognised: 900×628 → 1200×828 gives ratio 1.5 and chrome 28.
+
+### ordinary windows are not affected
+
+`setFrame(_:_:fit:)` in `WindowManager.swift` only uses `fit` for a window that kept its shape when asked for another; a window that takes the size asked for ends up exactly at `target`.
+
 ## repeat press
 
 ### moves to the adjacent display by default

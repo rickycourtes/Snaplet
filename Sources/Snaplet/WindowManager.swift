@@ -23,6 +23,10 @@ final class WindowManager {
     /// Size limits Auto Arrange has seen each window enforce, for the next time it's arranged.
     private var limits: [(win: AXUIElement, item: Arranger.Item)] = []
 
+    /// Windows known to have a locked aspect ratio, or (nil) known to be free of one. macOS doesn't say,
+    /// so it is learned from what a window does when it's resized.
+    private var shapes: [(win: AXUIElement, lock: AspectLock?)] = []
+
     // MARK: Entry point
 
     func perform(_ cmd: Command) { serialized { self.run(cmd) } }
@@ -63,7 +67,8 @@ final class WindowManager {
         case .bottom: move(win, frame, screen, to: .bottom, command: cmd)
         case .maximize:
             rememberAnchors(win, frame, on: screen)
-            let actual = setFrame(win, layout(screen).area)
+            let area = layout(screen).area
+            let actual = setFrame(win, area) { $0.centered(in: area) }
             finish(actual, on: screen, hud: "Maximize")
         case .center: center(win, frame, screen)
         case .cycleSize: toggle(win, frame, screen, .width)
@@ -161,8 +166,8 @@ final class WindowManager {
             case .top: opposite = .bottom
             case .bottom: opposite = .top
             }
-            let there = layout(next).moved(layout(screen).transferred(frame, to: layout(next)), to: opposite)
-            finish(place(win, there, from: frame), on: next, hud: command.shortTitle)
+            let actual = transfer(win, frame, from: layout(screen), to: layout(next)) { self.layout(next).moved($0, to: opposite) }
+            finish(actual, on: next, hud: command.shortTitle)
             return
         }
         finish(place(win, target, from: frame), on: screen, hud: command.shortTitle)
@@ -170,11 +175,14 @@ final class WindowManager {
 
     private func center(_ win: AXUIElement, _ frame: CGRect, _ screen: NSScreen) {
         let l = layout(screen)
-        // A maximized window is already in the middle: bring it down to ⅔ each way.
-        if l.isFull(frame, .width), l.isFull(frame, .height) {
+        // A maximized window is already in the middle: bring it down to ⅔ each way. One with a locked
+        // aspect ratio is maximized once it's as big as fits.
+        let biggest = lock(of: win)?.centered(in: l.area)
+        if l.isFull(frame, .width) && l.isFull(frame, .height) || biggest.map({ approxEqual($0, frame) }) == true {
             var r = l.resized(frame, .width, to: 2.0 / 3.0, anchor: .middle)
             r = l.resized(r, .height, to: 2.0 / 3.0, anchor: .middle)
-            let actual = setFrame(win, l.centered(r))
+            let target = l.centered(r)
+            let actual = setFrame(win, target) { $0.centered(in: target) }
             finish(place(win, l.centered(actual), from: actual), on: screen, hud: "Center ⅔")
         } else {
             finish(place(win, l.centered(frame), from: frame), on: screen, hud: "Center")
@@ -188,8 +196,15 @@ final class WindowManager {
         }
         guard screens.count > 1, let idx = screens.firstIndex(of: screen) else { NSSound.beep(); return }
         let next = (idx + 1) % screens.count
-        let there = layout(screen).transferred(frame, to: layout(screens[next]))
-        finish(place(win, there, from: frame), on: screens[next], hud: "Display \(next + 1)")
+        let actual = transfer(win, frame, from: layout(screen), to: layout(screens[next])) { $0 }
+        finish(actual, on: screens[next], hud: "Display \(next + 1)")
+    }
+
+    /// Carries a window over to another display, where `adjust` says exactly where it goes.
+    private func transfer(_ win: AXUIElement, _ frame: CGRect, from: Layout, to: Layout, adjust: (CGRect) -> CGRect) -> CGRect {
+        let there = adjust(from.transferred(frame, to: to))
+        if there.size == frame.size { return place(win, there, from: frame) }
+        return setFrame(win, there) { adjust(from.transferred(frame, to: to, lock: $0)) }
     }
 
     // MARK: Sizing (the two toggles and the menu)
@@ -217,7 +232,22 @@ final class WindowManager {
             anchor = anchors.first { CFEqual($0.win, win) && $0.axis == axis }?.anchor ?? .middle
         }
         let target = l.resized(frame, axis, to: size, anchor: anchor)
-        var actual = setFrame(win, target)
+        // With a locked aspect ratio the other side changes too, so it needs an edge to stay on as well.
+        let other: Layout.Axis = axis == .width ? .height : .width
+        let otherAnchor = l.anchor(frame, other) ?? anchors.first { CFEqual($0.win, win) && $0.axis == other }?.anchor ?? .middle
+        func anchored(_ size: CGSize) -> CGRect {
+            CGRect(x: l.origin(length: size.width, anchor: axis == .width ? anchor : otherAnchor, old: frame, .width),
+                   y: l.origin(length: size.height, anchor: axis == .height ? anchor : otherAnchor, old: frame, .height),
+                   width: size.width, height: size.height)
+        }
+        var actual = setFrame(win, target) { lock in
+            // The side asked for gets its size and the other follows, as far as the screen allows.
+            anchored(lock.fitting(CGSize(width: axis == .width ? target.width : l.area.width,
+                                         height: axis == .height ? target.height : l.area.height)))
+        }
+        let locked = lock(of: win) != nil
+        // Only now: until the resize, the edge remembered from before is the one to use.
+        if locked, let seen = l.anchor(frame, other) { remember(win, other, seen) }
 
         let wanted = axis == .width ? target.width : target.height
         let got = axis == .width ? actual.width : actual.height
@@ -227,7 +257,9 @@ final class WindowManager {
         let heading = refused ? !(size > current) : size > current
         let o = l.origin(length: got, anchor: anchor, old: target, axis)
         var fixed = actual
-        if axis == .width { fixed.origin.x = o } else { fixed.origin.y = o }
+        if locked {
+            fixed = anchored(actual.size)
+        } else if axis == .width { fixed.origin.x = o } else { fixed.origin.y = o }
         if !approxEqual(fixed, actual, tol: 2) { actual = place(win, fixed, from: actual) }
 
         directions.removeAll { CFEqual($0.win, win) && $0.axis == axis }
@@ -238,7 +270,7 @@ final class WindowManager {
         let name = axis == .width ? "Width" : "Height"
         // A refused size still went as far as the app allows toward it: say which size, and why it
         // stopped short (Claude, for one, won't go under 400pt tall, more than ½ on a laptop screen).
-        let limit = got > wanted ? "app minimum" : "app maximum"
+        let limit = got > wanted ? "app minimum" : locked ? "locked ratio" : "app maximum"
         finish(actual, on: screen, hud: "\(name) \(Settings.label(for: size))" + (refused ? " · \(limit)" : ""))
     }
 
@@ -482,6 +514,75 @@ final class WindowManager {
         return settledFrame(of: win, target: r)
     }
 
+    /// Takes a window to `target` or, if its aspect ratio is locked, to the frame `fit` works out for that
+    /// shape. The first resize of such a window is how the lock is found, so only that one takes two goes.
+    private func setFrame(_ win: AXUIElement, _ target: CGRect, fit: (AspectLock) -> CGRect) -> CGRect {
+        if let lock = lock(of: win) { return setFrame(win, fit(lock)) }
+        let known = shapes.contains { CFEqual($0.win, win) }
+        let before = frame(of: win)
+        let actual = setFrame(win, target)
+        // A glide cut short by another press says nothing about what the app accepts.
+        guard !known, stop == nil, let before else { return actual }
+
+        if learnShape(win, from: before.size, asked: target.size, got: actual.size) {
+            return lock(of: win).map { setFrame(win, fit($0)) } ?? actual
+        }
+        // It didn't change at all: a fixed or smallest size, or a locked ratio that ignores a change to
+        // one side only. Asking for the same shape at another size tells them apart.
+        guard sameSize(before.size, actual.size), canResize(win), before.height > 60 else { return actual }
+        let guess = fit(AspectLock(ratio: before.width / before.height))
+        guard abs(guess.width - before.width) > 8, abs(guess.height - before.height) > 8 else { return actual }
+        let probed = setFrame(win, guess)
+        if stop != nil { return probed }
+        if let lock = AspectLock(from: before.size, to: probed.size) {
+            rememberShape(win, lock)
+            let fitted = fit(lock)
+            return approxEqual(fitted, probed, tol: 2) ? probed : setFrame(win, fitted)
+        }
+        // Only one side gave way, so it isn't locked. Put it back, and don't try this window again.
+        if !sameSize(before.size, probed.size) { rememberShape(win, nil) }
+        return setFrame(win, actual)
+    }
+
+    /// Works out from one resize whether the window's aspect ratio is locked. True if it is.
+    private func learnShape(_ win: AXUIElement, from: CGSize, asked: CGSize, got: CGSize) -> Bool {
+        let accepted = abs(got.width - asked.width) <= 12 && abs(got.height - asked.height) <= 12
+        if !accepted, let lock = AspectLock(from: from, to: got) {
+            rememberShape(win, lock)
+            return true
+        }
+        // One side changed without the other: it's free. (Changing neither, or both as asked, proves nothing.)
+        let dw = abs(got.width - from.width), dh = abs(got.height - from.height)
+        if (dw > 8 && dh <= 2) || (dh > 8 && dw <= 2) { rememberShape(win, nil) }
+        return false
+    }
+
+    private func rememberShape(_ win: AXUIElement, _ lock: AspectLock?) {
+        shapes.removeAll { CFEqual($0.win, win) }
+        shapes.append((win, lock))
+        if shapes.count > 120 { shapes.removeFirst() }
+    }
+
+    /// The window's locked shape, if it is known to have one. Forgotten once the window no longer has that
+    /// shape (the app switched to another view), to be learned again.
+    private func lock(of win: AXUIElement) -> AspectLock? {
+        guard let lock = shapes.first(where: { CFEqual($0.win, win) })?.lock else { return nil }
+        if let f = frame(of: win), !lock.matches(f.size) {
+            shapes.removeAll { CFEqual($0.win, win) }
+            return nil
+        }
+        return lock
+    }
+
+    private func sameSize(_ a: CGSize, _ b: CGSize) -> Bool {
+        abs(a.width - b.width) <= 2 && abs(a.height - b.height) <= 2
+    }
+
+    private func canResize(_ win: AXUIElement) -> Bool {
+        var settable: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(win, kAXSizeAttribute as CFString, &settable) != .success || settable.boolValue
+    }
+
     /// How long a resize animates for.
     static let animationDuration = 0.4
 
@@ -703,10 +804,24 @@ extension WindowManager {
             }
             return item
         }
-        let targets = Arranger.arrange(items, in: area, gap: settings.gap)
-        let actual = setFrames(wins, targets)
+        let slots = Arranger.arrange(items, in: area, gap: settings.gap)
+        // A window with a locked aspect ratio takes as much of its slot as its shape can.
+        var targets = zip(wins, slots).map { win, slot in lock(of: win)?.centered(in: slot) ?? slot }
+        var actual = setFrames(wins, targets)
         // A glide cut short by another press says nothing about what the apps accept.
         if queue.isEmpty {
+            // One found to be locked just now is scaled to fit its slot, before its size is taken for a limit.
+            for (i, win) in wins.enumerated() where !shapes.contains(where: { CFEqual($0.win, win) }) {
+                guard learnShape(win, from: found[i].item.current.size, asked: targets[i].size, got: actual[i].size),
+                      let lock = lock(of: win) else { continue }
+                targets[i] = lock.centered(in: slots[i])
+                withoutAnimation(win) {
+                    setSize(win, targets[i].size)
+                    setPosition(win, targets[i].origin)
+                    setSize(win, targets[i].size)
+                }
+                actual[i] = settledFrame(of: win, target: targets[i])
+            }
             Arranger.learn(&items, targets: targets, actual: actual)
             limits.removeAll { known in wins.contains { CFEqual($0, known.win) } }
             limits += zip(wins, items).map { ($0, $1) }
@@ -755,8 +870,7 @@ extension WindowManager {
             let (win, f) = byPID[pid]!.remove(at: i)
             guard self.screen(containing: f) == screen else { continue }
             var item = Arranger.Item(current: f)
-            var settable: DarwinBoolean = false
-            if AXUIElementIsAttributeSettable(win, kAXSizeAttribute as CFString, &settable) == .success, !settable.boolValue {
+            if !canResize(win) {
                 item.minSize = f.size
                 item.maxSize = f.size
             }
