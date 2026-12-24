@@ -3,11 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-swift build -c release
+# Always for Apple silicon, whichever kind of Mac builds it (releases may be built on an Intel one).
+swift build -c release --arch arm64
+BIN=$(swift build -c release --arch arm64 --show-bin-path)
 APP="Snaplet.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Snaplet "$APP/Contents/MacOS/Snaplet"
+cp "$BIN/Snaplet" "$APP/Contents/MacOS/Snaplet"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
