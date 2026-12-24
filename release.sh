@@ -26,6 +26,16 @@ else
     exit 1
 fi
 
+# Apple's servers fail now and then: tries a command up to 3 times, 30 seconds apart.
+retry() {
+    local try
+    for try in 1 2 3; do
+        "$@" && return 0
+        (( try < 3 )) && { echo "Failed (try $try of 3), trying again in 30s: $1 $2" >&2; sleep "${RETRY_DELAY:-30}"; }
+    done
+    return 1
+}
+
 APP="Snaplet.app"
 VERSION=$(sed -n 's|.*CFBundleShortVersionString</key><string>\(.*\)</string>.*|\1|p' build.sh)
 
@@ -45,7 +55,7 @@ rm -f "$SUBMIT_ZIP" Snaplet.zip
 ditto -c -k --keepParent "$APP" "$SUBMIT_ZIP"
 
 echo "Submitting to Apple's notary service (usually a few minutes)..."
-LOG=$(xcrun notarytool submit "$SUBMIT_ZIP" "${auth[@]}" --wait 2>&1) || { echo "$LOG" >&2; exit 1; }
+LOG=$(retry xcrun notarytool submit "$SUBMIT_ZIP" "${auth[@]}" --wait --timeout 20m 2>&1) || { echo "$LOG" >&2; exit 1; }
 echo "$LOG"
 rm -f "$SUBMIT_ZIP"
 if ! grep -q "status: Accepted" <<<"$LOG"; then
@@ -54,7 +64,7 @@ if ! grep -q "status: Accepted" <<<"$LOG"; then
     exit 1
 fi
 
-xcrun stapler staple "$APP"
+retry xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 spctl --assess --type execute --verbose=2 "$APP"
 
@@ -71,14 +81,14 @@ hdiutil create -volname "Snaplet" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 codesign --force --sign "$IDENTITY" --timestamp "$DMG"
 
 echo "Submitting the disk image to Apple's notary service..."
-LOG=$(xcrun notarytool submit "$DMG" "${auth[@]}" --wait 2>&1) || { echo "$LOG" >&2; exit 1; }
+LOG=$(retry xcrun notarytool submit "$DMG" "${auth[@]}" --wait --timeout 20m 2>&1) || { echo "$LOG" >&2; exit 1; }
 echo "$LOG"
 if ! grep -q "status: Accepted" <<<"$LOG"; then
     ID=$(sed -n 's/^ *id: *//p' <<<"$LOG" | head -1)
     echo "Notarization of the disk image was not accepted. Details: xcrun notarytool log $ID <credentials>" >&2
     exit 1
 fi
-xcrun stapler staple "$DMG"
+retry xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
 
