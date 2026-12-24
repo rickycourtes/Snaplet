@@ -13,7 +13,7 @@ jobs:
     # GitHub regularly runs out of Apple silicon Macs and fails the job after 15 minutes without starting it.
     # So Intel ones go first, and each retry (retry-release.yml) switches kind. Same macOS and Xcode, and
     # build.sh builds for Apple silicon on both.
-    runs-on: ${{ github.run_attempt % 2 == 1 && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ (github.run_attempt == 1 || github.run_attempt == 3 || github.run_attempt == 5) && 'macos-26-intel' || 'macos-26' }}
     steps:
       - uses: actions/checkout@v5
 
