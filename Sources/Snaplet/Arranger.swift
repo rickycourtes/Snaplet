@@ -73,6 +73,24 @@ enum Arranger {
         }
     }
 
+    /// Where a window that took `size` instead of its slot's goes: centered in the slot, kept inside `area`.
+    static func settle(_ size: CGSize, in slot: CGRect, area: CGRect) -> CGRect {
+        let x = (slot.midX - size.width / 2).rounded(), y = (slot.midY - size.height / 2).rounded()
+        return CGRect(x: max(area.minX, min(x, area.maxX - size.width)),
+                      y: max(area.minY, min(y, area.maxY - size.height)), width: size.width, height: size.height)
+    }
+
+    /// Whether any two frames overlap or sit closer together than `gap` (give or take 2 points of rounding).
+    static func crowded(_ frames: [CGRect], gap: CGFloat) -> Bool {
+        frames.indices.contains { i in
+            frames[(i + 1)...].contains { b in
+                let a = frames[i]
+                let apart = max(b.minX - a.maxX, a.minX - b.maxX, b.minY - a.maxY, a.minY - b.maxY)
+                return apart < gap - 2
+            }
+        }
+    }
+
     // MARK: Candidates
 
     /// A split of the screen into lanes (columns, or rows when `rows` is set) holding `counts` windows each.

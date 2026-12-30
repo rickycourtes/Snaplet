@@ -37,10 +37,17 @@ With four items where the first has `minSize` 1000×500, its frame is at least t
 `learn` given a target 600 wide and an actual frame 700 wide sets that item's `minSize.width` to 700, and
 given an actual frame up to 12 points narrower than the target changes nothing.
 
+### a refused size makes room at once
+
+Two items in an area of x 20, y 45, width 1400, height 743 with gap 20: `arrange` gives each 690 wide. If the
+second lands 720 wide, `settle` leaves the pair `crowded`; after `learn`, `arrange` gives 660 and 720, exactly
+20 apart, and `crowded` is false.
+
 ### one glide per press
 
-`autoArrange` in `WindowManager.swift` calls `Arranger.arrange` and `setFrames` once each per press, and never
-resizes a window to measure it. A size an app refused is remembered for that window and used on the next press.
+`autoArrange` in `WindowManager.swift` never resizes a window just to measure it. It calls `setFrames` once per
+press, and again (3 times at most) only when the windows landed overlapping or closer than the gap. A size an app
+refused is remembered for that window and used on the next press.
 
 ## wiring
 

@@ -918,7 +918,8 @@ extension WindowManager {
     ///
     /// The layout is decided once and the windows glide to it once. macOS doesn't say what a window's minimum
     /// or maximum size is, and finding out means visibly resizing it, so a limit is only learned when an app
-    /// refuses its slot, and used from the next press on.
+    /// refuses its slot. If that leaves windows overlapping or closer than the gap, the space is shared out
+    /// again right away with what was learned; otherwise it's used from the next press on.
     func autoArrange(onlyPID: pid_t? = nil) {
         guard AXIsProcessTrusted() else { return Permissions.promptForAccessibility() }
         let focused = focusedWindow()
@@ -947,18 +948,24 @@ extension WindowManager {
             }
             return item
         }
-        var targets = Arranger.arrange(items, in: area, gap: settings.gap)
-        // A window with locked proportions takes the height of its slot, and the width that goes with it.
-        let locked = wins.indices.map { lock(wins[$0], items[$0].current) }
-        for i in wins.indices {
-            guard let ratio = locked[i] else { continue }
-            let slot = targets[i], size = Layout.fitted(ratio, in: slot.size)
-            targets[i] = CGRect(x: (slot.midX - size.width / 2).rounded(), y: (slot.midY - size.height / 2).rounded(),
-                                width: size.width, height: size.height)
-        }
-        let actual = setFrames(wins, targets)
-        // A glide cut short by another press says nothing about what the apps accept.
-        if queue.isEmpty {
+        var targets: [CGRect] = [], actual: [CGRect] = []
+        // One pass is the norm. Each extra one needs an app to have just refused a size, so it's rare and
+        // only happens the first time a window is arranged.
+        for pass in 1...3 {
+            var next = Arranger.arrange(items, in: area, gap: settings.gap)
+            // A window with locked proportions takes the height of its slot, and the width that goes with it.
+            let locked = wins.indices.map { lock(wins[$0], items[$0].current) }
+            for i in wins.indices {
+                guard let ratio = locked[i] else { continue }
+                let slot = next[i], size = Layout.fitted(ratio, in: slot.size)
+                next[i] = CGRect(x: (slot.midX - size.width / 2).rounded(), y: (slot.midY - size.height / 2).rounded(),
+                                 width: size.width, height: size.height)
+            }
+            if next == targets { break }
+            targets = next
+            actual = setFrames(wins, targets)
+            // A glide cut short by another press says nothing about what the apps accept.
+            guard queue.isEmpty else { break }
             // Nor does a locked window following its own proportions, unless it's well off the size it was asked for.
             let judged = wins.indices.map { i -> CGRect in
                 if locked[i] != nil { return abs(actual[i].height / targets[i].height - 1) > 0.05 ? targets[i] : actual[i] }
@@ -967,6 +974,12 @@ extension WindowManager {
                 return actual[i]
             }
             Arranger.learn(&items, targets: judged, actual: actual)
+            let landed = wins.indices.map { Arranger.settle(actual[$0].size, in: targets[$0], area: area) }
+            guard pass < 3, Arranger.crowded(landed, gap: settings.gap) else { break }
+            // The windows are here now, so each prefers to stay on its side.
+            for i in items.indices { items[i].current = landed[i] }
+        }
+        if queue.isEmpty {
             limits.removeAll { known in wins.contains { CFEqual($0, known.win) } }
             limits += zip(wins, items).map { ($0, $1) }
             if limits.count > 120 { limits.removeFirst(limits.count - 120) }
@@ -974,10 +987,7 @@ extension WindowManager {
 
         // Whatever size each window ended up, center it in its slot and keep it on the screen.
         for i in wins.indices {
-            let t = targets[i], a = actual[i]
-            var o = CGPoint(x: (t.midX - a.width / 2).rounded(), y: (t.midY - a.height / 2).rounded())
-            o.x = max(area.minX, min(o.x, area.maxX - a.width))
-            o.y = max(area.minY, min(o.y, area.maxY - a.height))
+            let a = actual[i], o = Arranger.settle(a.size, in: targets[i], area: area).origin
             if abs(o.x - a.minX) > 1 || abs(o.y - a.minY) > 1 {
                 withoutAnimation(wins[i]) { setPosition(wins[i], o) }
             }
